@@ -12,7 +12,7 @@ function useHash() {
     const h = window.location.hash.replace(/^#/, '');
     if (h.includes('access_token') || h.includes('error_description')) {
       let r = '/';
-      try { r = localStorage.getItem('rwt_return') === '/portal' ? '/portal' : '/'; } catch { /* ignore */ }
+      try { r = localStorage.getItem('rwt_return') === '/portal' ? '/portal' : (localStorage.getItem('rwt_owner_return') || '/'); } catch { /* ignore */ }
       return r;
     }
     return h.startsWith('/') ? h : '/';
@@ -31,9 +31,19 @@ function OwnerGate({ children }) {
   useEffect(() => {
     let alive = true;
     const check = async (session) => {
-      if (!session) return alive && setState({ loading: false, session: null, admin: false });
-      // clean the sign-in tokens out of the address bar
-      if (window.location.hash.includes('access_token')) window.history.replaceState(null, '', window.location.pathname + '#/');
+      if (!session) {
+        // remember the job link that was opened (e.g. from an email) so sign-in lands there
+        const h = window.location.hash.replace(/^#/, '');
+        try { if (/^\/(request|subs|people|inspections?|settings|new)\b/.test(h)) localStorage.setItem('rwt_owner_return', h); } catch { /* ignore */ }
+        return alive && setState({ loading: false, session: null, admin: false });
+      }
+      // clean the sign-in tokens out of the address bar and go back to the page that was opened
+      let back = '/';
+      try { back = localStorage.getItem('rwt_owner_return') || '/'; localStorage.removeItem('rwt_owner_return'); } catch { /* ignore */ }
+      if (window.location.hash.includes('access_token')) {
+        window.history.replaceState(null, '', window.location.pathname + '#' + back);
+        window.dispatchEvent(new HashChangeEvent('hashchange'));
+      }
       const { data } = await sb.rpc('is_admin');
       if (alive) setState({ loading: false, session, admin: !!data });
     };

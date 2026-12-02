@@ -39,6 +39,22 @@ async function log(request_id: string | null, actor: string, event: string, deta
 }
 
 // Optional email to the owner (works once RESEND_API_KEY is set as a secret).
+// Every email gets a big "Open in dashboard" button (phone-friendly) plus tap-to-call/text
+// buttons when the email names a phone number.
+const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+function emailHtml(text: string, dash: string) {
+  const job = [...text.matchAll(/https?:\/\/\S+#\/request\/[0-9a-f-]+/g)].map((m) => m[0]).pop();
+  const phone = text.match(/\(?\b\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}\b/)?.[0];
+  const digits = phone?.replace(/\D/g, "").slice(-10);
+  const btn = (href: string, label: string, dark = true) =>
+    `<a href="${href}" style="display:block;text-align:center;padding:16px 18px;margin:0 0 10px;font:700 18px Arial,sans-serif;text-decoration:none;border:2px solid #000;border-radius:8px;${dark ? "background:#000;color:#fff" : "background:#fff;color:#000"}">${label}</a>`;
+  const body = esc(text).replace(/(https?:\/\/\S+)/g, '<a href="$1" style="color:#000">$1</a>').replace(/\n/g, "<br>");
+  return `<div style="max-width:560px;margin:0 auto;font:16px/1.45 Arial,sans-serif;color:#000">
+${job ? btn(job, "Open this job in my dashboard →") : btn(dash, "Open my dashboard →")}
+${digits ? `<table width="100%" cellpadding="0" cellspacing="0"><tr><td width="50%" style="padding-right:5px">${btn(`tel:+1${digits}`, "Call " + esc(phone!), false)}</td><td width="50%" style="padding-left:5px">${btn(`sms:+1${digits}`, "Text", false)}</td></tr></table>` : ""}
+<div style="padding:14px 0;border-top:1px solid #ddd;margin-top:6px">${body}</div>
+<p style="font-size:13px;color:#666">${job ? `<a href="${dash}" style="color:#666">All jobs (dashboard)</a> · ` : ""}Running With Tools Jobs</p></div>`;
+}
 async function emailOwner(subject: string, text: string) {
   const key = Deno.env.get("RESEND_API_KEY");
   if (!key) return;
@@ -48,7 +64,7 @@ async function emailOwner(subject: string, text: string) {
     await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ from, to: [s.business_email], subject, text }),
+      body: JSON.stringify({ from, to: [s.business_email], subject, text, html: emailHtml(text, appLink(s, "/")) }),
     });
   } catch (_) { /* email is best-effort */ }
 }
