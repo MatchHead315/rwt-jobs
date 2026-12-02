@@ -14,6 +14,19 @@ const rpc = async (fn, args) => {
 };
 export const PORTAL_RETURN = 'rwt_return';
 
+// Invite links look like #/portal?invite=realtor&email=jane@x.com&name=Jane
+function readInvite() {
+  try {
+    const q = new URLSearchParams(window.location.hash.split('?')[1] || '');
+    if (q.get('invite') === 'realtor') {
+      const inv = { role: 'realtor', email: q.get('email') || '', name: q.get('name') || '' };
+      localStorage.setItem('rwt_invite', JSON.stringify(inv));
+      return inv;
+    }
+    return JSON.parse(localStorage.getItem('rwt_invite') || 'null');
+  } catch { return null; }
+}
+
 // ---------- frame ----------
 function PortalBar({ profile }) {
   return (
@@ -34,9 +47,10 @@ const Frame = ({ profile, children }) => (<><PortalBar profile={profile} /><div 
 
 // ---------- sign in / sign up ----------
 function PortalLogin() {
+  const invite = readInvite();
   const [mode, setMode] = useState('password');
-  const [signup, setSignup] = useState(false);
-  const [email, setEmail] = useState('');
+  const [signup, setSignup] = useState(!!invite);
+  const [email, setEmail] = useState(invite?.email || '');
   const [pw, setPw] = useState('');
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
@@ -63,7 +77,8 @@ function PortalLogin() {
   return (
     <Frame>
       <div className="narrow">
-        <h1>Customer &amp; realtor sign in</h1>
+        <h1>{invite ? 'Welcome — set up your realtor account' : 'Customer & realtor sign in'}</h1>
+        {invite && <div className="ok">You've been invited by Running With Tools. Sign in with Google or create a password using <strong>{invite.email || 'the email we invited'}</strong> and your account is approved right away.</div>}
         <p className="muted">See past work, keep your home's details in one place, set up maintenance, and request new jobs. Realtors can upload inspection reports for a fast repair estimate.</p>
         <button className="btn" style={{ width: '100%', margin: '8px 0 14px' }} onClick={async () => {
           setErr(''); remember();
@@ -92,13 +107,15 @@ function PortalLogin() {
 
 function Onboard({ session, onDone }) {
   const meta = session.user.user_metadata || {};
-  const [f, setF] = useState({ role: 'customer', name: meta.full_name || meta.name || '', phone: '', brokerage: '', license: '' });
+  const invite = readInvite();
+  const [f, setF] = useState({ role: invite ? 'realtor' : 'customer', name: meta.full_name || meta.name || invite?.name || '', phone: '', brokerage: '', license: '' });
   const [err, setErr] = useState('');
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
   const save = async (e) => {
     e.preventDefault(); setErr('');
     try {
       await rpc('ensure_profile', { p_role: f.role, p_name: f.name, p_phone: f.phone, p_brokerage: f.brokerage || null, p_license: f.license || null });
+      try { localStorage.removeItem('rwt_invite'); } catch { /* ignore */ }
       onDone();
     } catch (x) { setErr(x.message); }
   };
@@ -117,7 +134,8 @@ function Onboard({ session, onDone }) {
         {f.role === 'realtor' && (<div className="row">
           <div><label>Brokerage</label><input required value={f.brokerage} onChange={set('brokerage')} /></div>
           <div><label>License # (SC or NC)</label><input value={f.license} onChange={set('license')} /></div></div>)}
-        {f.role === 'realtor' && <p className="small muted">Realtor accounts are approved by our office, usually within one business day.</p>}
+        {f.role === 'realtor' && !invite && <p className="small muted">Realtor accounts are approved by our office, usually within one business day.</p>}
+        {f.role === 'realtor' && invite && invite.email && invite.email.toLowerCase() !== session.user.email.toLowerCase() && <div className="err">You were invited as {invite.email} but signed in as {session.user.email}. Sign out and use the invited email for instant access, or continue and our office will approve you.</div>}
         {f.role === 'customer' && <p className="small muted">If we've worked for you before at this email address, your past jobs will show up automatically.</p>}
         {err && <div className="err">{err}</div>}
         <div className="btns"><button className="btn">Continue</button></div>

@@ -10,6 +10,62 @@ const openDoc = async (path) => {
   window.open(data.signedUrl, '_blank', 'noopener');
 };
 
+// ---------------- Realtor invites ----------------
+const portalUrl = () => window.location.origin + window.location.pathname + '#/portal';
+const inviteLink = (i) => `${portalUrl()}?invite=realtor&email=${encodeURIComponent(i.email)}${i.name ? '&name=' + encodeURIComponent(i.name) : ''}`;
+const inviteText = (i) => `Hi ${String(i.name || '').split(' ')[0] || 'there'}, it's Running With Tools Handyman. Here's your realtor portal link — upload inspection reports and we'll turn them into a repair estimate fast. Sign in with ${i.email} (Google or a password) and you're in: ${inviteLink(i)}`;
+
+function Invites({ onChange }) {
+  const [list, setList] = useState([]);
+  const [f, setF] = useState({ name: '', email: '', phone: '', brokerage: '' });
+  const [made, setMade] = useState(null);
+  const [copied, setCopied] = useState(false);
+  const [err, setErr] = useState('');
+  const load = () => q(sb.from('realtor_invites').select('*').order('created_at', { ascending: false })).then(setList).catch((e) => setErr(e.message));
+  useEffect(() => { load(); }, []);
+  const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
+  const create = async (e) => {
+    e.preventDefault(); setErr('');
+    const inv = { email: f.email.trim().toLowerCase(), name: f.name.trim() || null, brokerage: f.brokerage.trim() || null };
+    try {
+      await q(sb.from('realtor_invites').upsert({ ...inv, used_at: null, used_by: null }));
+      // already signed up and waiting? approve them now
+      const waiting = await q(sb.from('profiles').select('user_id').eq('email', inv.email).eq('role', 'realtor').eq('status', 'pending'));
+      if (waiting.length) { await q(sb.from('profiles').update({ status: 'active' }).eq('user_id', waiting[0].user_id)); onChange(); }
+      setMade({ ...inv, phone: f.phone, approvedNow: waiting.length > 0 });
+      setF({ name: '', email: '', phone: '', brokerage: '' }); load();
+    } catch (x) { setErr(x.message); }
+  };
+  const copy = async (t) => { try { await navigator.clipboard.writeText(t); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* ignore */ } };
+  return (
+    <div className="card">
+      <h2>Invite a realtor</h2>
+      <p className="small muted">They're approved automatically when they sign in with this exact email. The link alone doesn't give access — they still sign in with Google or a password — so a forwarded link is useless to anyone else.</p>
+      <form onSubmit={create}>
+        <div className="row"><div><label>Realtor name</label><input value={f.name} onChange={set('name')} /></div>
+          <div><label>Email they'll sign in with</label><input type="email" required value={f.email} onChange={set('email')} /></div></div>
+        <div className="row"><div><label>Mobile (to text the link)</label><input type="tel" value={f.phone} onChange={set('phone')} /></div>
+          <div><label>Brokerage</label><input value={f.brokerage} onChange={set('brokerage')} /></div></div>
+        {err && <div className="err">{err}</div>}
+        <div className="btns"><button className="btn sm">Create invite link</button></div>
+      </form>
+      {made && (<div className="card soft" style={{ marginTop: 12 }}>
+        {made.approvedNow && <div className="ok">{made.email} had already signed up — they're approved now.</div>}
+        <div className="linkbox"><input readOnly value={inviteLink(made)} onFocus={(e) => e.target.select()} /><button className="btn sm" onClick={() => copy(inviteLink(made))}>{copied ? 'Copied' : 'Copy'}</button></div>
+        <div className="btns">
+          {made.phone && <a className="btn sm" href={`sms:${made.phone.replace(/[^\d+]/g, '')}?&body=${encodeURIComponent(inviteText(made))}`}>Text it</a>}
+          <a className="btn sm alt" href={`mailto:${made.email}?subject=${encodeURIComponent('Your Running With Tools realtor portal')}&body=${encodeURIComponent(inviteText(made))}`}>Email it</a>
+          <button className="btn sm alt" onClick={() => copy(inviteText(made))}>Copy message</button>
+        </div>
+      </div>)}
+      {list.length > 0 && (<table style={{ marginTop: 12 }}><thead><tr><th>Invited</th><th className="hide-sm">Brokerage</th><th>Status</th><th /></tr></thead>
+        <tbody>{list.map((i) => <tr key={i.email}><td>{i.name || ''}<div className="small">{i.email}</div></td><td className="hide-sm small">{i.brokerage}</td>
+          <td><span className={'badge' + (i.used_at ? ' solid' : '')}>{i.used_at ? `Joined ${fmtDate(i.used_at)}` : 'Not yet'}</span></td>
+          <td className="num">{!i.used_at && <><button className="btn sm alt" onClick={() => copy(inviteLink(i))}>Copy link</button> <button className="btn sm alt" onClick={async () => { await sb.from('realtor_invites').delete().eq('email', i.email); load(); }}>Cancel</button></>}</td></tr>)}</tbody></table>)}
+    </div>
+  );
+}
+
 // ---------------- Realtors & portal users ----------------
 export function People() {
   const [rows, setRows] = useState(null);
@@ -31,6 +87,7 @@ export function People() {
     <Page>
       <h1>Realtors &amp; portal accounts</h1>
       {err && <div className="err">{err}</div>}
+      <Invites onChange={load} />
       {!rows ? <p>Loading…</p> : (<>
         <h2>Waiting for approval ({pending.length})</h2>
         {!pending.length && <p className="muted">No one waiting.</p>}
