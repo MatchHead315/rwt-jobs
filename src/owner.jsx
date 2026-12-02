@@ -421,8 +421,51 @@ export function RequestDetail({ id }) {
       <div className="card"><h2>Activity</h2>
         <div className="timeline">{req.activity.map((a) => <div key={a.id}><strong>{a.event}</strong> <span className="muted">· {a.actor} · {fmtDateTime(a.created_at)}</span>{a.detail ? <div className="muted">{a.detail}</div> : null}</div>)}</div>
       </div>
+      <DeleteJob req={req} />
     </Page>
   );
+}
+
+// Permanently delete a job and everything attached to it.
+function DeleteJob({ req }) {
+  const [open, setOpen] = useState(false);
+  const [typed, setTyped] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const paid = (req.invoices || []).flatMap((v) => v.payments || []).reduce((t, x) => t + Number(x.amount || 0), 0);
+  const signed = (req.estimates || []).some((e) => e.status === 'signed');
+  const parts = [
+    req.assignments?.length && `${req.assignments.length} sub link${req.assignments.length > 1 ? 's' : ''}`,
+    req.estimates?.length && `${req.estimates.length} estimate${req.estimates.length > 1 ? 's' : ''}${signed ? ' (incl. a signed one)' : ''}`,
+    req.jobs?.length && `${req.jobs.length} work order${req.jobs.length > 1 ? 's' : ''} and photos`,
+    req.invoices?.length && `${req.invoices.length} invoice${req.invoices.length > 1 ? 's' : ''}`,
+    paid > 0 && `${fmt$(paid)} in recorded payments`,
+    'customer photos, questions and the activity log',
+  ].filter(Boolean);
+  const del = async () => {
+    setErr(''); setBusy(true);
+    try {
+      const { data: paths, error } = await sb.rpc('delete_request', { rid: req.id });
+      if (error) throw new Error(error.message);
+      if (paths?.length) await sb.storage.from('docs').remove(paths);
+      window.location.hash = '/';
+    } catch (x) { setErr(x.message); setBusy(false); }
+  };
+  if (!open) return <div className="btns noprint" style={{ marginTop: 24 }}><button className="btn sm danger" onClick={() => setOpen(true)}>Delete this job…</button></div>;
+  return (
+    <div className="card noprint" style={{ borderColor: '#b00020', borderWidth: 2 }}>
+      <h2>Delete job #{req.number}?</h2>
+      <p>This permanently removes the job and: {parts.join(', ')}. Links sent to the customer and sub stop working. This can't be undone.</p>
+      <p className="small muted">The customer, their address and home records stay. To keep a record instead, set the status to Cancelled.</p>
+      {(paid > 0 || signed) && <div className="err">This job has {paid > 0 ? 'payments recorded' : 'a signed estimate'}. You'll lose that record. Consider Cancelled instead.</div>}
+      <label>Type the job number ({req.number}) to confirm</label>
+      <input value={typed} onChange={(e) => setTyped(e.target.value)} inputMode="numeric" style={{ maxWidth: 160 }} />
+      {err && <div className="err">{err}</div>}
+      <div className="btns">
+        <button className="btn danger" disabled={busy || typed.trim() !== String(req.number)} onClick={del}>{busy ? 'Deleting…' : 'Delete permanently'}</button>
+        <button className="btn alt" onClick={() => { setOpen(false); setTyped(''); }}>Keep it</button>
+      </div>
+    </div>);
 }
 
 // Photos, job-type answers and sub questions that came in from the customer.
