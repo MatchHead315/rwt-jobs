@@ -14,16 +14,18 @@ function OwnerBar() {
       <div className="nav">
         <a className={on('/')} href="#/">Jobs</a>
         <a className={on('/new')} href="#/new">+ New</a>
+        <a className={on('/inspections')} href="#/inspections">Inspections</a>
         <a className={on('/subs')} href="#/subs">Subs</a>
+        <a className={on('/people')} href="#/people">Realtors</a>
         <a className={on('/settings')} href="#/settings">Settings</a>
         <button className="link" onClick={() => sb.auth.signOut()}>Sign out</button>
       </div>
     </div>
   );
 }
-const Page = ({ children }) => (<><OwnerBar /><div className="wrap">{children}</div></>);
+export const Page = ({ children }) => (<><OwnerBar /><div className="wrap">{children}</div></>);
 
-async function q(promise) {
+export async function q(promise) {
   const { data, error } = await promise;
   if (error) throw new Error(error.message);
   return data;
@@ -50,6 +52,7 @@ function SendBox({ url, phone, email, smsText, subject, emailText }) {
 
 // ---------------- Login ----------------
 export function Login() {
+  useEffect(() => { try { localStorage.removeItem('rwt_return'); } catch { /* ignore */ } }, []);
   const [mode, setMode] = useState('password');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -93,7 +96,7 @@ export function Login() {
             {err && <div className="err">{err}</div>}
             <div className="btns"><button className="btn" disabled={busy}>{mode === 'password' ? 'Sign in' : 'Email me a sign-in link'}</button></div>
           </form>)}
-        <p className="small muted" style={{ marginTop: 30 }}>Customers: <a href="#/quote">request a quote here</a>.</p>
+        <p className="small muted" style={{ marginTop: 30 }}>Customers and realtors: <a href="#/portal">sign in to your portal here</a>, or <a href="#/quote">request a quote</a>.</p>
       </div>
     </>
   );
@@ -762,6 +765,15 @@ export function Settings() {
         <label>Google Maps key (for address autocomplete)</label>
         <input value={f.maps_api_key || ''} onChange={set('maps_api_key')} placeholder="AIza…" autoComplete="off" />
         <p className="small muted">A browser key restricted to your app's address. Leave blank to turn address suggestions off.</p>
+        <h2 style={{ marginTop: 24 }}>Price book (used by the inspection AI)</h2>
+        <div className="row">
+          <div><label>Hourly labor rate $</label><input type="number" value={f.hourly_rate ?? ''} onChange={set('hourly_rate')} /></div>
+          <div><label>Trip charge $</label><input type="number" value={f.trip_charge ?? ''} onChange={set('trip_charge')} /></div>
+          <div><label>Minimum job $</label><input type="number" value={f.min_charge ?? ''} onChange={set('min_charge')} /></div>
+          <div><label>Material markup %</label><input type="number" value={f.material_markup_pct ?? ''} onChange={set('material_markup_pct')} /></div>
+        </div>
+        <label>Pricing notes for the AI</label>
+        <textarea value={f.ai_pricing_notes || ''} onChange={set('ai_pricing_notes')} placeholder="e.g. We don't do roofing or panel work. GFCI swap is 0.5 hr. Use Lowe's prices." />
         <label>Payment instructions (shown on invoices)</label><textarea value={f.payment_instructions} onChange={set('payment_instructions')} />
         <label>Standard agreement (copied onto each new estimate)</label>
         <textarea style={{ minHeight: 400, fontSize: '.85rem' }} value={f.agreement_text} onChange={set('agreement_text')} />

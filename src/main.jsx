@@ -4,11 +4,17 @@ import './styles.css';
 import { sb } from './lib.js';
 import { QuoteForm, SubPage, EstimatePage, InvoicePage, WorkOrderPage } from './public.jsx';
 import { Login, Dashboard, RequestDetail, Subs, Settings, NewRequest } from './owner.jsx';
+import { Portal } from './portal.jsx';
+import { People, Inspections, InspectionReview } from './owner_portal.jsx';
 
 function useHash() {
   const get = () => {
     const h = window.location.hash.replace(/^#/, '');
-    if (h.includes('access_token') || h.includes('error_description')) return '/';
+    if (h.includes('access_token') || h.includes('error_description')) {
+      let r = '/';
+      try { r = localStorage.getItem('rwt_return') === '/portal' ? '/portal' : '/'; } catch { /* ignore */ }
+      return r;
+    }
     return h.startsWith('/') ? h : '/';
   };
   const [h, setH] = useState(get());
@@ -38,8 +44,8 @@ function OwnerGate({ children }) {
   if (state.loading) return <div className="wrap">Loading…</div>;
   if (!state.session) return <Login />;
   if (!state.admin) return (
-    <div className="wrap narrow"><div className="err">This account doesn't have access.</div>
-      <button className="btn alt" onClick={() => sb.auth.signOut()}>Sign out</button></div>
+    <div className="wrap narrow"><div className="card soft">This is the office area. Looking for your home or realtor portal?</div>
+      <div className="btns"><a className="btn" href="#/portal">Go to my portal</a><button className="btn alt" onClick={() => sb.auth.signOut()}>Sign out</button></div></div>
   );
   return children;
 }
@@ -48,7 +54,7 @@ function App() {
   const h = useHash();
   const path = h.split('?')[0];
   const parts = path.split('/').filter(Boolean);
-  const [a, b] = parts;
+  const [a, b, c] = parts;
 
   // Public pages (no login)
   if (a === 'quote') return <QuoteForm />;
@@ -56,11 +62,15 @@ function App() {
   if (a === 'e' && b) return <EstimatePage token={b} />;
   if (a === 'i' && b) return <InvoicePage token={b} />;
   if (a === 'w' && b) return <WorkOrderPage token={b} />;
+  if (a === 'portal') return <Portal sub={b} id={c} />;
 
   // Owner pages
   let page;
   if (a === 'request' && b) page = <RequestDetail id={b} />;
   else if (a === 'subs') page = <Subs />;
+  else if (a === 'people') page = <People />;
+  else if (a === 'inspections') page = <Inspections />;
+  else if (a === 'inspection' && b) page = <InspectionReview id={b} />;
   else if (a === 'settings') page = <Settings />;
   else if (a === 'new') page = <NewRequest />;
   else page = <Dashboard />;
