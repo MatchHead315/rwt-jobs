@@ -6,6 +6,7 @@ import { AddressInput } from './address.jsx';
 import { suggestParts, partsSearchUrl } from './parts.js';
 import { questionsFor, QuestionBlock, AnswerList } from './questions.jsx';
 import { MediaGrid } from './public.jsx';
+import { SpotMap, navUrl, crowMiles } from './map.jsx';
 
 // ---------------- shared bits ----------------
 function OwnerBar() {
@@ -408,6 +409,7 @@ export function RequestDetail({ id }) {
           <div><label>Urgency</label>{/emergency/i.test(req.urgency || '') ? <span className="badge urgent">{req.urgency}</span> : req.urgency || '—'}</div>
         </div>
         <label>Description</label><div style={{ whiteSpace: 'pre-wrap' }}>{req.description}</div>
+        <JobSpot req={req} c={c} p={p} settings={settings} />
         <CustomerInfo req={req} c={c} settings={settings} reload={load} />
         <TrackerBox req={req} c={c} settings={settings} />
         <InternalNotes req={req} reload={load} />
@@ -466,6 +468,23 @@ function DeleteJob({ req }) {
         <button className="btn alt" onClick={() => { setOpen(false); setTyped(''); }}>Keep it</button>
       </div>
     </div>);
+}
+
+function JobSpot({ req, c, p, settings }) {
+  const [show, setShow] = useState(p.pin_lat != null);
+  const pt = p.pin_lat != null ? { lat: p.pin_lat, lng: p.pin_lng } : p.lat != null ? { lat: p.lat, lng: p.lng } : null;
+  const url = req.track_token ? link(`/track/${req.track_token}`) : '';
+  const ask = `Hi ${first(c.name)}, it's ${settings.business_name}. Could you drop a pin on the exact spot for job #${req.number} (driveway or door you want us at)? Takes 10 seconds: ${url}`;
+  return (<>
+    <label>Location</label>
+    <div className="small">
+      {p.pin_lat != null ? <strong>✓ Customer confirmed the spot</strong> : pt ? <span className="muted">Approximate, from the address</span> : <span className="muted">Not on the map yet. It's placed when a sub or the customer opens their link.</span>}
+      {pt && <> · <a href={navUrl(pt.lat, pt.lng)} target="_blank" rel="noreferrer">Navigate</a> · <button className="link small" onClick={() => setShow(!show)}>{show ? 'hide map' : 'show map'}</button></>}
+      {p.pin_lat == null && url && c.phone && <> · <a href={smsHref(c.phone, ask)}>Ask them to drop a pin</a></>}
+    </div>
+    {p.pin_note && <div className="small"><strong>Their note:</strong> {p.pin_note}</div>}
+    {show && pt && <SpotMap lat={pt.lat} lng={pt.lng} height={220} />}
+  </>);
 }
 
 // Photos, job-type answers and sub questions that came in from the customer.
@@ -626,6 +645,8 @@ function SubsSection({ req, subs, settings, reload }) {
   const [subId, setSubId] = useState('');
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
+  const p = req.properties || {};
+  const spot = p.pin_lat != null ? { lat: p.pin_lat, lng: p.pin_lng } : p.lat != null ? { lat: p.lat, lng: p.lng } : null;
   const assign = async () => {
     if (!subId) return;
     setBusy(true);
@@ -645,6 +666,7 @@ function SubsSection({ req, subs, settings, reload }) {
         return (
           <div key={a.id} style={{ borderTop: '1px solid #ddd', paddingTop: 10, marginTop: 10 }}>
             <div className="spread"><strong>{s.name}{s.company ? ` (${s.company})` : ''}</strong><span className="badge">{a.status}</span></div>
+            {a.travel_miles != null && <div className="small muted">🚗 {Number(a.travel_miles)} mi · {a.travel_minutes} min each way from {first(s.name)}'s start</div>}
             {a.status === 'priced' && (<>
               <table className="small"><tbody>{a.sub_price_items.sort((x, y) => x.sort - y.sort).map((i) => <tr key={i.id}><td>{i.kind}</td><td>{i.description}</td><td className="num">{Number(i.qty)} {i.unit || ''}</td><td className="num">{fmt$(i.qty * i.unit_cost)}</td></tr>)}</tbody></table>
               <div className="spread"><span className="small muted">{a.sub_days_estimate ? `Time: ${a.sub_days_estimate}` : ''}</span><strong>Sub cost: {fmt$(total)}</strong></div>
@@ -659,7 +681,7 @@ function SubsSection({ req, subs, settings, reload }) {
       {subs.length ? (
         <div style={{ marginTop: 12 }}>
           <div className="row">
-            <div><label>Send to</label><select value={subId} onChange={(e) => setSubId(e.target.value)}><option value="">Choose a sub…</option>{subs.map((s) => <option key={s.id} value={s.id}>{s.name}{s.trades ? ` (${s.trades})` : ''}</option>)}</select></div>
+            <div><label>Send to</label><select value={subId} onChange={(e) => setSubId(e.target.value)}><option value="">Choose a sub…</option>{[...subs].map((s) => ({ s, mi: crowMiles(s.home_lat != null ? { lat: s.home_lat, lng: s.home_lng } : null, spot) })).sort((x, y) => (x.mi ?? 1e9) - (y.mi ?? 1e9)).map(({ s, mi }) => <option key={s.id} value={s.id}>{s.name}{s.trades ? ` (${s.trades})` : ''}{mi != null ? ` · ~${Math.round(mi * 1.25)} mi away` : ''}</option>)}</select></div>
             <div style={{ flex: '2 1 260px' }}><label>Note to the sub (optional)</label><input value={msg} onChange={(e) => setMsg(e.target.value)} placeholder="e.g. Customer is home after 3pm" /></div>
           </div>
           <div className="btns"><button className="btn sm" disabled={!subId || busy} onClick={assign}>Create sub link</button></div>
@@ -1093,8 +1115,10 @@ export function Subs() {
   useEffect(() => { load().catch((e) => setErr(e.message)); }, []);
   const save = async (e) => {
     e.preventDefault(); setErr('');
-    const row = { ...f, insurance_expires: f.insurance_expires || null };
+    const row = { ...f, insurance_expires: f.insurance_expires || null, cost_per_mile: Number(f.cost_per_mile ?? 0.7) || 0 };
     delete row.created_at;
+    const before = (list || []).find((x) => x.id === f.id);
+    if (!before || (before.home_address || '') !== (f.home_address || '')) { row.home_lat = null; row.home_lng = null; }
     try {
       if (f.id) await q(sb.from('subcontractors').update(row).eq('id', f.id)); else { delete row.id; await q(sb.from('subcontractors').insert(row)); }
       setF(null); load();
@@ -1111,6 +1135,9 @@ export function Subs() {
           <div className="row"><div><label>Name</label><input required value={f.name} onChange={set('name')} /></div><div><label>Company</label><input value={f.company || ''} onChange={set('company')} /></div></div>
           <div className="row"><div><label>Mobile</label><input value={f.phone || ''} onChange={set('phone')} /></div><div><label>Email</label><input type="email" value={f.email || ''} onChange={set('email')} /></div></div>
           <label>Trades</label><input value={f.trades || ''} onChange={set('trades')} placeholder="Plumbing, drywall" />
+          <div className="row"><div style={{ flex: '3 1 240px' }}><label>Starts from (home or shop address)</label><input value={f.home_address || ''} onChange={set('home_address')} placeholder="123 Main St, Gastonia, NC 28052" /></div>
+            <div style={{ flex: '1 1 110px' }}><label>Cost per mile</label><input type="number" step="0.01" min="0" max="5" value={f.cost_per_mile ?? 0.7} onChange={set('cost_per_mile')} /></div></div>
+          <p className="small muted" style={{ margin: 0 }}>Used for drive time and fuel cost on the sub's job links. The sub can also set it themselves. Never shown to customers.</p>
           <div className="row"><div><label>SC registration / license #</label><input value={f.sc_registration || ''} onChange={set('sc_registration')} /></div><div><label>Insurance expires</label><input type="date" value={f.insurance_expires || ''} onChange={set('insurance_expires')} /></div></div>
           <label>Notes</label><textarea value={f.notes || ''} onChange={set('notes')} />
           <label className="check"><input type="checkbox" checked={!!f.active} onChange={set('active')} />Active</label>

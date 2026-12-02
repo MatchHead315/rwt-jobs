@@ -3,6 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { sb, portal, fmt$, fmtDate, fmtDateTime, telHref, mapHref, round2, CUSTOMER_STAGE, fmtVisit } from './lib.js';
 import { AddressInput } from './address.jsx';
 import { questionsFor, QuestionBlock, AnswerList } from './questions.jsx';
+import { PinPicker, SpotMap, navUrl } from './map.jsx';
 
 const BIZ = 'Running With Tools Handyman';
 const BIZ_PHONE = '(314) 941-4573';
@@ -240,6 +241,7 @@ export function SubPage({ token }) {
         {(d.media || []).length > 0 && (<><label>Customer's photos &amp; videos ({d.media.length})</label><MediaGrid media={d.media} /></>)}
       </div>
 
+      <SubTrip token={token} d={d} reload={reload} />
       <AskCustomer token={token} questions={d.questions || []} closed={['declined', 'withdrawn'].includes(d.status)} />
       <SubVisitCard token={token} d={d} reload={reload} />
       <div className="card">
@@ -260,7 +262,20 @@ export function SubPage({ token }) {
           </table>
         </div>
         <div className="btns"><button className="btn alt sm" onClick={() => setItems((x) => [...x, blankSubItem()])}>+ Add line</button></div>
+        {(r.parts || []).length > 0 && (<div className="card soft" style={{ marginTop: 10 }}>
+          <strong>Parts the office flagged for this job</strong>
+          {r.parts.map((x, k) => {
+            const desc = `${x.item}${x.model ? ' (' + x.model + ')' : ''}`;
+            const added = items.some((i) => i.description === desc);
+            return (<div key={k} className="spread small" style={{ padding: '4px 0' }}><span>{desc} ×{x.qty || 1}</span>
+              <span><a href={priceCheck(desc, 'hd')} target="_blank" rel="noreferrer">price check</a>{' '}
+                <button className="link" disabled={added} onClick={() => setItems((y) => [...y.filter((i) => i.description), { kind: 'material', description: desc, qty: x.qty || 1, unit: 'ea', unit_cost: '' }])}>{added ? 'added' : '+ add as material'}</button></span></div>);
+          })}
+        </div>)}
+        {items.some((i) => i.kind !== 'labor' && i.description) && (<p className="small muted">Check material prices: {items.filter((i) => i.kind !== 'labor' && i.description).map((i, k) => (
+          <span key={k}>{k ? ' · ' : ''}{i.description}: <a href={priceCheck(i.description, 'hd')} target="_blank" rel="noreferrer">Home Depot</a> / <a href={priceCheck(i.description, 'lowes')} target="_blank" rel="noreferrer">Lowe's</a></span>))}</p>)}
         <div className="totals"><div className="grand"><span>Your total</span><span>{fmt$(total)}</span></div></div>
+        <SubNumbers items={items} d={d} />
         <label>How long will it take?</label>
         <input value={days} onChange={(e) => setDays(e.target.value)} placeholder="e.g. 1 day, or 4 hours" />
         <label>Notes for the office (questions, assumptions, exclusions)</label>
@@ -275,6 +290,109 @@ export function SubPage({ token }) {
       <p className="small muted">Questions? Call the office at <a href={telHref(d.business?.phone)}>{d.business?.phone}</a>.</p>
     </Shell>
   );
+}
+
+const priceCheck = (q, store) => store === 'lowes' ? `https://www.lowes.com/search?searchTerm=${encodeURIComponent(q)}` : `https://www.homedepot.com/s/${encodeURIComponent(q)}`;
+const isHours = (u) => /^\s*(h|hr|hrs|hour|hours)\s*$/i.test(u || '');
+
+// Where the job is, how far it is from the sub, and their starting address.
+function SubTrip({ token, d, reload }) {
+  const [edit, setEdit] = useState(!d.home?.found);
+  const [addr, setAddr] = useState(d.home?.address || '');
+  const [cpm, setCpm] = useState(String(d.home?.cost_per_mile ?? 0.7));
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const loc = d.location, t = d.travel;
+  const save = async () => {
+    setErr(''); setBusy(true);
+    try { await portal('sub_set_home', { token, address: addr, cost_per_mile: cpm }); setEdit(false); reload(); }
+    catch (x) { setErr(x.message); }
+    setBusy(false);
+  };
+  return (
+    <div className="card">
+      <div className="spread"><h2 style={{ margin: 0 }}>Location &amp; drive</h2>{loc && <a className="btn sm" href={navUrl(loc.lat, loc.lng)} target="_blank" rel="noreferrer">Navigate →</a>}</div>
+      {t && <div className="bigwhat" style={{ marginTop: 8 }}>🚗 {t.miles} mi · about {t.minutes} min each way<span className="small muted" style={{ fontWeight: 400 }}> from your start{t.source === 'estimate' ? ' (rough estimate)' : ''}</span></div>}
+      {loc ? (<>
+        <SpotMap lat={loc.lat} lng={loc.lng} />
+        <div className="small" style={{ marginTop: 4 }}>{loc.pinned ? <strong>✓ The customer confirmed this spot.</strong> : <span className="muted">Approximate spot from the address. The customer hasn't confirmed it yet.</span>}</div>
+        {loc.note && <div className="small"><strong>Customer note:</strong> {loc.note}</div>}
+      </>) : <p className="small muted">We couldn't place this address on the map yet. Use the address above.</p>}
+      {!edit ? (
+        <p className="small muted" style={{ marginBottom: 0 }}>Starting from: {d.home.address} · ${Number(d.home.cost_per_mile).toFixed(2)}/mile <button className="link small" onClick={() => setEdit(true)}>change</button></p>
+      ) : (<div className="card soft" style={{ marginTop: 10 }}>
+        <strong>Where do you start from?</strong>
+        <p className="small" style={{ margin: '4px 0' }}>Add your home or shop address to see the drive time and fuel cost for every job. Only the office sees it.</p>
+        <div className="row">
+          <div style={{ flex: '3 1 240px' }}><label>Street, town, state</label><input value={addr} onChange={(e) => setAddr(e.target.value)} placeholder="e.g. 123 Main St, Gastonia, NC 28052" autoComplete="street-address" /></div>
+          <div style={{ flex: '1 1 110px' }}><label>Your cost per mile</label><input type="number" step="0.01" min="0" max="5" value={cpm} onChange={(e) => setCpm(e.target.value)} /></div>
+        </div>
+        <p className="small muted" style={{ margin: '4px 0' }}>Cost per mile covers gas and wear on your truck. $0.70 is a common rule of thumb. Use your own number if you know it.</p>
+        {err && <div className="err">{err}</div>}
+        <div className="btns"><button className="btn sm" disabled={busy || addr.trim().length < 6} onClick={save}>{busy ? 'Finding it…' : 'Save'}</button>{d.home?.found && <button className="btn sm alt" onClick={() => setEdit(false)}>Cancel</button>}</div>
+      </div>)}
+    </div>);
+}
+
+function SubStartBox({ token, home, reload }) {
+  const [open, setOpen] = useState(!home?.found);
+  const [addr, setAddr] = useState(home?.address || '');
+  const [cpm, setCpm] = useState(String(home?.cost_per_mile ?? 0.7));
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    setErr(''); setBusy(true);
+    try { await portal('sub_set_home', { token, address: addr, cost_per_mile: cpm }); setOpen(false); reload(); } catch (x) { setErr(x.message); }
+    setBusy(false);
+  };
+  if (!open) return <p className="small muted" style={{ marginTop: 24 }}>Drive times are from: {home.address} · ${Number(home.cost_per_mile).toFixed(2)}/mile <button className="link small" onClick={() => setOpen(true)}>change</button></p>;
+  return (
+    <div className="card" style={{ marginTop: 24, borderColor: '#000', borderWidth: 2 }}>
+      <h2>See drive time on every job</h2>
+      <p className="small" style={{ marginTop: 0 }}>Add the address you start from. Each job then shows miles, drive time and what the drive costs you. Only the office sees it.</p>
+      <div className="row">
+        <div style={{ flex: '3 1 240px' }}><label>Street, town, state</label><input value={addr} onChange={(e) => setAddr(e.target.value)} placeholder="e.g. 123 Main St, Gastonia, NC 28052" /></div>
+        <div style={{ flex: '1 1 110px' }}><label>Cost per mile</label><input type="number" step="0.01" min="0" max="5" value={cpm} onChange={(e) => setCpm(e.target.value)} /></div>
+      </div>
+      {err && <div className="err">{err}</div>}
+      <div className="btns"><button className="btn" disabled={busy || addr.trim().length < 6} onClick={save}>{busy ? 'Finding it…' : 'Save'}</button>{home?.found && <button className="btn alt" onClick={() => setOpen(false)}>Cancel</button>}</div>
+    </div>);
+}
+
+// What the sub actually keeps after materials and driving.
+function SubNumbers({ items, d }) {
+  const visit = ['requested', 'customer_choosing', 'confirmed', 'done'].includes(d.visit?.status);
+  const [trips, setTrips] = useState(visit ? 2 : 1);
+  const laborHrs = items.filter((i) => i.kind === 'labor' && isHours(i.unit)).reduce((t, i) => t + (Number(i.qty) || 0), 0);
+  const [hrs, setHrs] = useState('');
+  const sum = (f) => round2(items.filter(f).reduce((t, i) => t + (Number(i.qty) || 0) * (Number(i.unit_cost) || 0), 0));
+  const price = sum(() => true), labor = sum((i) => i.kind === 'labor'), costs = sum((i) => i.kind !== 'labor');
+  const t = d.travel, cpm = Number(d.home?.cost_per_mile ?? 0.7);
+  const miles = t ? round2(t.miles * 2 * trips) : 0;
+  const driveCost = round2(miles * cpm);
+  const driveHrs = t ? (t.minutes * 2 * trips) / 60 : 0;
+  const workHrs = Number(hrs) || laborHrs;
+  const keep = round2(price - costs - driveCost);
+  const allHrs = workHrs + driveHrs;
+  if (!price) return null;
+  return (
+    <div className="card soft" style={{ marginTop: 12 }}>
+      <strong>Your numbers</strong> <span className="small muted">(only you see this)</span>
+      <div className="row" style={{ marginTop: 6 }}>
+        <div><label>Trips to the job</label><input type="number" min="1" max="20" value={trips} onChange={(e) => setTrips(Math.max(1, Number(e.target.value) || 1))} /></div>
+        <div><label>Hours on site</label><input type="number" step="0.25" min="0" value={hrs} placeholder={laborHrs ? String(laborHrs) : 'e.g. 3'} onChange={(e) => setHrs(e.target.value)} /></div>
+      </div>
+      <table className="numbers" style={{ width: '100%' }}><tbody>
+        <tr><td>Your price</td><td className="num">{fmt$(price)}</td></tr>
+        <tr><td className="muted">— Labor</td><td className="num muted">{fmt$(labor)}</td></tr>
+        <tr><td>Materials &amp; other costs</td><td className="num">−{fmt$(costs)}</td></tr>
+        <tr><td>Driving{t ? ` (${miles} mi round trip × ${trips === 1 ? '1 trip' : trips + ' trips'} at $${cpm.toFixed(2)})` : ''}</td><td className="num">{t ? '−' + fmt$(driveCost) : <span className="small muted">add your start address</span>}</td></tr>
+        <tr className="big"><td>You keep</td><td className="num">{fmt$(keep)}</td></tr>
+        {allHrs > 0 && <tr><td>Per hour{t ? ` (${workHrs || 0} hr on site + ${driveHrs.toFixed(1)} hr driving)` : ` (${workHrs} hr)`}</td><td className="num"><strong>{fmt$(keep / allHrs)}/hr</strong></td></tr>}
+      </tbody></table>
+      {keep < 0 && <div className="err">You'd lose money at this price.</div>}
+      <p className="small muted" style={{ margin: '6px 0 0' }}>Enter materials at what you'll pay. Trips assumes {visit ? 'one estimate visit plus one work day' : 'one work day'}. Change it if you'll need more.</p>
+    </div>);
 }
 
 function AskCustomer({ token, questions, closed }) {
@@ -412,7 +530,8 @@ export function SubHome({ token }) {
   const where = (x) => `${x.address || ''}${x.town ? ', ' + x.town : ''}`;
   const Card = ({ href, what, x, btn, quiet }) => (
     <a className={'bigcard' + (quiet ? ' thin' : '')} href={href}>
-      <div className="bigmain"><div className="bigwhat">{what}</div><div className="bigwho">Job #{x.number}{x.work ? ' · ' + x.work : ''}</div><div className="small muted">{where(x)}</div></div>
+      <div className="bigmain"><div className="bigwhat">{what}</div><div className="bigwho">Job #{x.number}{x.work ? ' · ' + x.work : ''}</div><div className="small muted">{where(x)}</div>
+        {x.travel && <div className="small"><strong>🚗 {x.travel.miles} mi · {x.travel.minutes} min</strong> each way</div>}</div>
       {btn && <span className="btn bigbtn">{btn} →</span>}
     </a>);
   const todo = d.to_price.length + d.visits.filter((v) => v.status === 'confirmed').length + d.jobs.length;
@@ -440,6 +559,7 @@ export function SubHome({ token }) {
         what={`${x.amount != null ? fmt$(x.amount) + ' · ' : ''}${x.status === 'paid' ? `Paid ${fmtDate(x.paid_at)}${x.method ? ' (' + x.method + ')' : ''}` : PAYOUT_LABEL[x.status]}`} />)}
       {d.done.length > 0 && <h2 className="bighead">Done lately</h2>}
       {d.done.map((x) => <Card key={x.token} href={`#/w/${x.token}`} x={x} what={`Completed ${fmtDate(x.completed_at)}`} quiet />)}
+      <SubStartBox token={token} home={d.home} reload={reload} />
       <p className="small muted" style={{ marginTop: 24 }}>Tip: add this page to your phone's home screen. Questions? Call the office at <a href={telHref(d.business.phone)}>{d.business.phone}</a>.</p>
     </Shell>
   );
@@ -486,6 +606,7 @@ export function TrackPage({ token }) {
       {d.stage === 'cancelled' && <div className="err">This job was cancelled. Questions? Call <a href={telHref(d.business.phone)}>{d.business.phone}</a>.</div>}
 
       <TrackQuestions token={token} d={d} />
+      {d.can_add && (d.visit || d.job) && !d.location?.pinned && <TrackPin token={token} d={d} prominent />}
       {d.visit?.status === 'choose' && (
         <div className="card" style={{ borderColor: '#000', borderWidth: 2, marginTop: 14 }}>
           <h2>Pick a time for your free estimate visit</h2>
@@ -516,6 +637,7 @@ export function TrackPage({ token }) {
             </div>);
         })}
       </div>
+      {d.can_add && !((d.visit || d.job) && !d.location?.pinned) && <TrackPin token={token} d={d} />}
       {d.can_add && <TrackAddInfo token={token} d={d} />}
       {(d.done_photos || []).length > 0 && (<div className="card"><h2>Your finished job</h2><div className="photogrid">{d.done_photos.map((u, i) => u && <div key={i} className="ph"><a href={u} target="_blank" rel="noreferrer"><img src={u} alt="Finished work" loading="lazy" /></a></div>)}</div></div>)}
       {d.stage === 'complete' && !unpaid.length && <div className="ok">All done — thanks for choosing {d.business.name}!</div>}
@@ -552,6 +674,43 @@ function TrackQuestions({ token, d }) {
         </div>))}
       {open.length > 0 && <p className="small muted">Need to show us? Add a photo below.</p>}
       {err && <div className="err">{err}</div>}
+    </div>);
+}
+
+// "Confirm your spot" — like a ride-share pickup pin. Goes to the office and the sub.
+function TrackPin({ token, d, prominent }) {
+  const [loc, setLoc] = useState(d.location);
+  const [editing, setEditing] = useState(false);
+  const [center, setCenter] = useState(null);
+  const [note, setNote] = useState(d.location?.note || '');
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    setErr(''); setBusy(true);
+    try { const r = await portal('track_set_pin', { token, lat: center.lat, lng: center.lng, note }); setLoc(r.location); setEditing(false); }
+    catch (x) { setErr(x.message); }
+    setBusy(false);
+  };
+  if (loc?.pinned && !editing) return (
+    <div className="card">
+      <div className="spread"><h2 style={{ margin: 0 }}>✓ Your spot is set</h2><button className="btn sm alt" onClick={() => setEditing(true)}>Change</button></div>
+      <SpotMap lat={loc.lat} lng={loc.lng} height={180} />
+      {loc.note && <p className="small"><strong>Note:</strong> {loc.note}</p>}
+    </div>);
+  const start = loc || d.home_base;
+  return (
+    <div className="card" style={prominent ? { borderColor: '#000', borderWidth: 2, marginTop: 14 } : undefined}>
+      <h2>{prominent ? 'Confirm where we should go' : 'Set the exact spot (optional)'}</h2>
+      <p className="small" style={{ marginTop: 0 }}>{loc ? 'Move the map so the pin sits on your driveway or the door you want us at.' : "We couldn't place your address on the map. Drag the map to your home, or tap \"I'm here now\" if you're there."}</p>
+      <PinPicker start={start} zoom={loc ? 18 : 12} onChange={setCenter} />
+      <label>Parking, gate or which door (optional)</label>
+      <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} placeholder="e.g. Park in the driveway, side gate on the left, basement door in back" />
+      <p className="small muted">Please don't include gate or lock codes. We'll get those by phone.</p>
+      {err && <div className="err">{err}</div>}
+      <div className="btns">
+        <button className="btn" disabled={busy || !center} onClick={save}>{busy ? 'Saving…' : 'Save this spot'}</button>
+        {editing && <button className="btn alt" onClick={() => setEditing(false)}>Cancel</button>}
+      </div>
     </div>);
 }
 
@@ -810,8 +969,11 @@ export function WorkOrderPage({ token }) {
           <div><label>Scheduled</label><strong>{fmtDateTime(j.scheduled_start) || 'TBD'}</strong>{j.scheduled_end ? <div className="small muted">until {fmtDateTime(j.scheduled_end)}</div> : null}</div>
           <div><label>Assigned to</label>{d.sub?.name || '—'}</div>
           <div><label>Customer</label>{d.customer?.name}<br /><a href={telHref(d.customer?.phone)}>{d.customer?.phone}</a></div>
-          <div><label>Address</label><a href={mapHref(addr)} target="_blank" rel="noreferrer">{addr}</a></div>
+          <div><label>Address</label><a href={d.location ? navUrl(d.location.lat, d.location.lng) : mapHref(addr)} target="_blank" rel="noreferrer">{addr}</a></div>
         </div>
+        {d.location?.pinned && (<div className="noprint"><label>Customer's spot</label><SpotMap lat={d.location.lat} lng={d.location.lng} height={200} />
+          {d.location.note && <div className="small"><strong>Note:</strong> {d.location.note}</div>}
+          <div className="btns"><a className="btn sm" href={navUrl(d.location.lat, d.location.lng)} target="_blank" rel="noreferrer">Navigate →</a></div></div>)}
         {p.access_notes && <><label>Access notes</label><div style={{ whiteSpace: 'pre-wrap' }}>{p.access_notes}</div></>}
         {j.instructions && <><label>Instructions from the office</label><div style={{ whiteSpace: 'pre-wrap' }}>{j.instructions}</div></>}
       </div>

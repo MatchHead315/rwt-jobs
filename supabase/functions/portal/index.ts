@@ -117,6 +117,99 @@ async function requestQuestions(rid: string) {
   return data ?? [];
 }
 
+// ---------- maps: job location, sub starting point, drive time ----------
+// Free services (no key): OpenStreetMap Nominatim for addresses, OSRM for driving routes.
+// Results are cached in the database so each address/route is looked up once.
+const UA = "RWT-Jobs/1.0 (rwthandy@gmail.com)";
+const STATE_BY_TOWN: Record<string, string> = { "lake wylie": "SC", clover: "SC", york: "SC", "rock hill": "SC", "fort mill": "SC", belmont: "NC", cramerton: "NC", gastonia: "NC", "mount holly": "NC", charlotte: "NC" };
+const HOME_BASE = { lat: 35.1085, lng: -81.0425 }; // Lake Wylie
+type Pt = { lat: number; lng: number };
+const round1 = (n: number) => Math.round(n * 10) / 10;
+function crowMiles(a: Pt, b: Pt) {
+  const R = 3958.8, rad = Math.PI / 180;
+  const dLat = (b.lat - a.lat) * rad, dLng = (b.lng - a.lng) * rad;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+async function geocode(q: string): Promise<Pt | null> {
+  if (!q.trim()) return null;
+  try {
+    const u = `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=us&viewbox=-81.9,35.6,-80.3,34.6&q=${encodeURIComponent(q)}`;
+    const r = await fetch(u, { headers: { "User-Agent": UA, "Accept-Language": "en" }, signal: AbortSignal.timeout(6000) });
+    if (!r.ok) return null;
+    const j = await r.json();
+    return j?.[0] ? { lat: Number(j[0].lat), lng: Number(j[0].lon) } : null;
+  } catch { return null; }
+}
+// deno-lint-ignore no-explicit-any
+async function propertySpot(p: any): Promise<(Pt & { pinned: boolean; note: string | null }) | null> {
+  if (!p) return null;
+  if (p.pin_lat != null && p.pin_lng != null) return { lat: p.pin_lat, lng: p.pin_lng, pinned: true, note: p.pin_note ?? null };
+  if (p.lat != null && p.lng != null) return { lat: p.lat, lng: p.lng, pinned: false, note: null };
+  if (p.geocoded_at && Date.now() - Date.parse(p.geocoded_at) < 864e5) return null; // tried in the last day
+  const st = STATE_BY_TOWN[String(p.town || "").toLowerCase()] ?? "";
+  let g = await geocode([p.address, p.town, st, p.zip].filter(Boolean).join(", "));
+  if (!g && p.zip) g = await geocode([p.address, p.zip].join(", "));
+  await db.from("properties").update({ geocoded_at: new Date().toISOString(), ...(g ? { lat: g.lat, lng: g.lng } : {}) }).eq("id", p.id);
+  return g ? { ...g, pinned: false, note: null } : null;
+}
+// deno-lint-ignore no-explicit-any
+async function subStart(sub: any): Promise<Pt | null> {
+  if (!sub?.home_address) return null;
+  if (sub.home_lat != null && sub.home_lng != null) return { lat: sub.home_lat, lng: sub.home_lng };
+  const g = await geocode(sub.home_address);
+  if (g) await db.from("subcontractors").update({ home_lat: g.lat, home_lng: g.lng }).eq("id", sub.id);
+  return g;
+}
+async function drive(a: Pt, b: Pt) {
+  try {
+    const u = `https://router.project-osrm.org/route/v1/driving/${a.lng},${a.lat};${b.lng},${b.lat}?overview=false`;
+    const r = await fetch(u, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(6000) });
+    const j = await r.json();
+    if (j?.code === "Ok" && j.routes?.[0]) return { miles: round1(j.routes[0].distance / 1609.344), minutes: Math.max(1, Math.round(j.routes[0].duration / 60)), source: "route" };
+  } catch { /* fall through to estimate */ }
+  const m = crowMiles(a, b) * 1.3;
+  return { miles: round1(m), minutes: Math.round((m / 38) * 60) + 4, source: "estimate" };
+}
+// One-way drive for an assignment, cached until the sub's home or the job pin changes.
+// deno-lint-ignore no-explicit-any
+async function travelFor(a: any, start: Pt, spot: Pt) {
+  const key = `${start.lat.toFixed(4)},${start.lng.toFixed(4)}>${spot.lat.toFixed(4)},${spot.lng.toFixed(4)}`;
+  if (a.travel_from === key && a.travel_miles != null) return { miles: Number(a.travel_miles), minutes: a.travel_minutes, source: a.travel_source };
+  const t = await drive(start, spot);
+  await db.from("assignments").update({ travel_miles: t.miles, travel_minutes: t.minutes, travel_from: key, travel_source: t.source }).eq("id", a.id);
+  return t;
+}
+const SUB_GEO = "id, home_address, home_lat, home_lng, cost_per_mile";
+
+async function subSetHome(token: string, b: Record<string, unknown>) {
+  let subId: string | null = null;
+  if (/^[a-f0-9]{30,64}$/.test(token)) {
+    const { data: s } = await db.from("subcontractors").select("id, active").eq("portal_token", token).maybeSingle();
+    if (s?.active) subId = s.id;
+    if (!subId) {
+      const { data: a } = await db.from("assignments").select("sub_id, status").eq("token", token).maybeSingle();
+      if (a && !["withdrawn"].includes(a.status)) subId = a.sub_id;
+    }
+  }
+  if (!subId) return fail("This link is no longer active.", 404);
+  const address = str(b.address, 200);
+  const cpm = b.cost_per_mile === undefined || b.cost_per_mile === "" ? null : Number(b.cost_per_mile);
+  if (cpm !== null && (!Number.isFinite(cpm) || cpm < 0 || cpm > 5)) return fail("Cost per mile should be between $0 and $5.");
+  const patch: Record<string, unknown> = {};
+  if (cpm !== null) patch.cost_per_mile = money(cpm);
+  if (address) {
+    if (address.length < 6) return fail("Add your full street address, town and state.");
+    const g = await geocode(address);
+    if (!g) return fail("We couldn't find that address. Try adding the town, state and ZIP.");
+    if (crowMiles(g, HOME_BASE) > 150) return fail("That address is over 150 miles away. Please check it.");
+    Object.assign(patch, { home_address: address, home_lat: g.lat, home_lng: g.lng });
+  }
+  if (!Object.keys(patch).length) return fail("Nothing to save.");
+  await db.from("subcontractors").update(patch).eq("id", subId);
+  return json({ ok: true });
+}
+
 // ---------- actions ----------
 async function intake(b: Record<string, unknown>) {
   if (str(b.website)) return json({ ok: true }); // honeypot: bots fill hidden field
@@ -192,7 +285,12 @@ async function subView(token: string) {
   const { data: items } = await db.from("sub_price_items").select("kind, description, qty, unit, unit_cost").eq("assignment_id", a.id).order("sort");
   const r = a.requests, p = r.properties;
   const s = await settings();
+  const spot = await propertySpot(p);
+  const { data: sg } = await db.from("subcontractors").select(SUB_GEO).eq("id", a.sub_id).single();
+  const start = await subStart(sg);
+  const travel = spot && start ? await travelFor(a, start, spot) : null;
   return json({
+    location: spot, travel, home: { address: sg?.home_address ?? null, found: !!start, cost_per_mile: Number(sg?.cost_per_mile ?? 0.7) },
     business: { name: s.business_name, phone: s.business_phone },
     sub: a.subcontractors, status: a.status, message: a.message, notes: a.sub_notes, days: a.sub_days_estimate,
     visit: { status: a.visit_status, options: a.visit_options ?? [], date: a.visit_date, window: a.visit_window, note: a.visit_note },
@@ -409,8 +507,10 @@ async function jobView(token: string) {
   const s = await settings();
   const r = j.requests;
   const photos = await jobPhotos(j.id);
-  const { tenant_token: _t, lat: _a, lng: _b, place_id: _c, ...p } = r.properties ?? {};
+  const location = await propertySpot(r.properties);
+  const { tenant_token: _t, lat: _a, lng: _b, place_id: _c, pin_lat: _d, pin_lng: _e, ...p } = r.properties ?? {};
   return json({
+    location,
     business: { name: s.business_name, phone: s.business_phone },
     parts: r.parts ?? [], photos,
     payout: j.sub_id ? { status: j.payout_status, amount: j.sub_amount ?? (await subAmountFor(j)), paid_at: j.payout_paid_at, method: j.payout_method } : null,
@@ -576,7 +676,7 @@ async function subVisit(token: string, b: Record<string, unknown>) {
 const STAGES = ["received", "preparing", "estimate_ready", "approved", "scheduled", "complete", "paid"];
 async function getTracked(token: string) {
   if (!/^[a-f0-9]{30,64}$/.test(token)) return null;
-  const { data } = await db.from("requests").select("id, number, status, source, created_at, work_types, description, answers, customers(name), properties(id, address, town)").eq("track_token", token).maybeSingle();
+  const { data } = await db.from("requests").select("id, number, status, source, created_at, work_types, description, answers, customers(name), properties(id, address, town, zip, lat, lng, pin_lat, pin_lng, pin_note, geocoded_at)").eq("track_token", token).maybeSingle();
   return data;
 }
 
@@ -606,6 +706,7 @@ async function trackView(token: string) {
       first_name: tenant ? null : String((r.customers as any)?.name || "").split(" ")[0], address: (r.properties as any)?.address, town: (r.properties as any)?.town,
     },
     stage, stages: STAGES, visit, can_add: OPEN_STAGES.includes(String(stage)),
+    location: await propertySpot(r.properties), home_base: HOME_BASE,
     answers: r.answers ?? {}, media: await requestMedia(r.id), questions: await requestQuestions(r.id),
     estimate: est && !tenant ? { number: est.number, status: est.status, token: est.token, total: tot(est.estimate_totals).total } : (est ? { number: est.number, status: est.status } : null),
     job: job ? { scheduled_start: job.scheduled_start, scheduled_end: job.scheduled_end, status: job.status, completed_at: job.completed_at } : null,
@@ -656,6 +757,22 @@ async function trackMediaSaved(token: string, b: Record<string, unknown>) {
   if (!r) return fail("We couldn't find that job.", 404);
   return await requestMediaSaved(r.id, (r.properties as { id?: string } | null)?.id ?? null, b, r.source === "tenant report" ? "tenant" : "customer");
 }
+async function trackSetPin(token: string, b: Record<string, unknown>) {
+  const r = await getTracked(token);
+  if (!r) return fail("We couldn't find that job.", 404);
+  // deno-lint-ignore no-explicit-any
+  const p = r.properties as any;
+  if (!p?.id) return fail("This job has no address on file. Please call us.", 409);
+  const lat = Number(b.lat), lng = Number(b.lng);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return fail("Move the map so the pin is on your home, then tap Save.");
+  const pt = { lat, lng };
+  if (p.lat != null && p.lng != null && crowMiles(pt, { lat: p.lat, lng: p.lng }) > 3) return fail("That spot is more than 3 miles from the address on file. If the address is wrong, please call us.");
+  if (crowMiles(pt, HOME_BASE) > 60) return fail("That spot is outside our service area. Please call us.");
+  await db.from("properties").update({ pin_lat: lat, pin_lng: lng, pin_note: str(b.note, 300) || null, pin_set_at: new Date().toISOString() }).eq("id", p.id);
+  await log(r.id, r.source === "tenant report" ? "tenant" : "customer", "Customer confirmed the spot on the map", str(b.note, 200));
+  return json({ ok: true, location: { lat, lng, pinned: true, note: str(b.note, 300) || null } });
+}
+
 async function trackAnswers(token: string, b: Record<string, unknown>) {
   const r = await getTracked(token);
   if (!r) return fail("We couldn't find that job.", 404);
@@ -684,7 +801,7 @@ async function subHome(token: string) {
   const { data: sub } = await db.from("subcontractors").select("id, name, active").eq("portal_token", token).maybeSingle();
   if (!sub || sub.active === false) return fail("This link isn't active. Please ask the office for a new one.", 404);
   const { data: asg } = await db.from("assignments")
-    .select("id, token, status, visit_status, visit_date, visit_window, created_at, requests(number, status, work_types, urgency, properties(address, town))")
+    .select("id, token, status, visit_status, visit_date, visit_window, created_at, travel_miles, travel_minutes, travel_from, travel_source, requests(number, status, work_types, urgency, properties(id, address, town, zip, lat, lng, pin_lat, pin_lng, pin_note, geocoded_at))")
     .eq("sub_id", sub.id).not("status", "in", "(withdrawn,declined)").order("created_at", { ascending: false }).limit(60);
   const { data: jobs } = await db.from("jobs")
     .select("token, status, scheduled_start, scheduled_end, completed_at, sub_amount, payout_status, payout_paid_at, payout_method, requests(number, work_types, properties(address, town))")
@@ -694,10 +811,21 @@ async function subHome(token: string) {
   const place = (r: any) => ({ number: r?.number, work: (r?.work_types || []).join(", "), urgency: r?.urgency, address: r?.properties?.address, town: r?.properties?.town });
   const open = (asg ?? []).filter((a) => ["sent", "viewed"].includes(a.status) && !["cancelled", "closed", "paid"].includes((a.requests as { status?: string })?.status ?? ""));
   const since = Date.now() - 14 * 864e5;
+  const { data: sg } = await db.from("subcontractors").select(SUB_GEO).eq("id", sub.id).single();
+  const start = await subStart(sg);
+  const trav: Record<string, { miles: number; minutes: number }> = {};
+  if (start) {
+    for (const a of open.slice(0, 10)) {
+      // deno-lint-ignore no-explicit-any
+      const spot = await propertySpot((a.requests as any)?.properties);
+      if (spot) trav[a.token] = await travelFor(a, start, spot);
+    }
+  }
   return json({
     business: { name: s.business_name, phone: s.business_phone },
     sub: { name: sub.name },
-    to_price: open.filter((a) => !a.visit_status || a.visit_status === "done").map((a) => ({ token: a.token, ...place(a.requests) })),
+    home: { address: sg?.home_address ?? null, found: !!start, cost_per_mile: Number(sg?.cost_per_mile ?? 0.7) },
+    to_price: open.filter((a) => !a.visit_status || a.visit_status === "done").map((a) => ({ token: a.token, travel: trav[a.token] ?? null, ...place(a.requests) })),
     answered: await (async () => {
       const ids = open.map((a) => (a as { id?: string }).id).filter(Boolean) as string[];
       if (!ids.length) return [];
@@ -748,6 +876,8 @@ Deno.serve(async (req) => {
       case "track_media_url": return await trackMediaUrl(token, b);
       case "track_media_saved": return await trackMediaSaved(token, b);
       case "track_answers": return await trackAnswers(token, b);
+      case "track_set_pin": return await trackSetPin(token, b);
+      case "sub_set_home": return await subSetHome(token, b);
       case "track_answer_question": return await trackAnswerQuestion(token, b);
       default: return fail("Unknown action");
     }

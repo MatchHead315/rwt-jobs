@@ -1,0 +1,91 @@
+// Maps with no API key: OpenStreetMap streets + Esri satellite imagery, drawn with Leaflet.
+import React, { useEffect, useRef, useState } from 'react';
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
+
+const STREETS = ['https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors' }];
+const SATELLITE = ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Imagery &copy; Esri' }];
+export const LAKE_WYLIE = { lat: 35.1085, lng: -81.0425 };
+
+export const navUrl = (lat, lng) => `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
+export function crowMiles(a, b) {
+  if (!a || !b || a.lat == null || b.lat == null) return null;
+  const R = 3958.8, rad = Math.PI / 180;
+  const dLat = (b.lat - a.lat) * rad, dLng = (b.lng - a.lng) * rad;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+
+const pinIcon = L.divIcon({ className: 'rwt-pin', html: '<div class="rwt-pin-head"></div>', iconSize: [28, 40], iconAnchor: [14, 40] });
+
+function useMap(ref, center, zoom, satellite) {
+  const map = useRef(null);
+  const layer = useRef(null);
+  useEffect(() => {
+    if (!ref.current || map.current) return undefined;
+    map.current = L.map(ref.current, { zoomControl: true, attributionControl: true }).setView([center.lat, center.lng], zoom);
+    return () => { map.current?.remove(); map.current = null; };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!map.current) return;
+    if (layer.current) map.current.removeLayer(layer.current);
+    const [url, opts] = satellite ? SATELLITE : STREETS;
+    layer.current = L.tileLayer(url, opts).addTo(map.current);
+  }, [satellite]);
+  return map;
+}
+
+function LayerToggle({ sat, setSat }) {
+  return (
+    <div className="maptoggle">
+      <button type="button" className={sat ? '' : 'on'} onClick={() => setSat(false)}>Map</button>
+      <button type="button" className={sat ? 'on' : ''} onClick={() => setSat(true)}>Satellite</button>
+    </div>);
+}
+
+// View-only map with one pin.
+export function SpotMap({ lat, lng, height = 220 }) {
+  const ref = useRef(null);
+  const [sat, setSat] = useState(true);
+  const map = useMap(ref, { lat, lng }, 18, sat);
+  useEffect(() => {
+    if (!map.current) return undefined;
+    const m = L.marker([lat, lng], { icon: pinIcon }).addTo(map.current);
+    map.current.setView([lat, lng]);
+    return () => m.remove();
+  }, [lat, lng, map]);
+  return (<div className="mapbox" style={{ height }}><div ref={ref} className="mapfill" /><LayerToggle sat={sat} setSat={setSat} /></div>);
+}
+
+// Ride-share style picker: the pin stays in the middle, the customer moves the map under it.
+export function PinPicker({ start, zoom = 18, height = 320, onChange }) {
+  const ref = useRef(null);
+  const [sat, setSat] = useState(true);
+  const map = useMap(ref, start, zoom, sat);
+  const [locMsg, setLocMsg] = useState('');
+  useEffect(() => {
+    if (!map.current) return undefined;
+    const report = () => { const c = map.current.getCenter(); onChange?.({ lat: c.lat, lng: c.lng }); };
+    map.current.on('moveend', report);
+    report();
+    return () => map.current?.off('moveend', report);
+  }, [map]); // eslint-disable-line react-hooks/exhaustive-deps
+  const here = () => {
+    if (!navigator.geolocation) return setLocMsg("Your phone didn't share a location.");
+    setLocMsg('Finding you…');
+    navigator.geolocation.getCurrentPosition(
+      (p) => { map.current?.setView([p.coords.latitude, p.coords.longitude], 19); setLocMsg(''); },
+      () => setLocMsg("Couldn't get your location. Drag the map instead."),
+      { enableHighAccuracy: true, timeout: 10000 },
+    );
+  };
+  return (
+    <div>
+      <div className="mapbox" style={{ height }}>
+        <div ref={ref} className="mapfill" />
+        <div className="rwt-pin center"><div className="rwt-pin-head" /></div>
+        <LayerToggle sat={sat} setSat={setSat} />
+      </div>
+      <div className="btns" style={{ marginTop: 6 }}><button type="button" className="btn sm alt" onClick={here}>📍 I'm here now</button>{locMsg && <span className="small muted">{locMsg}</span>}</div>
+    </div>);
+}
