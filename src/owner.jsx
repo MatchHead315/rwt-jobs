@@ -1,0 +1,722 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  sb, link, appBase, fmt$, fmtDate, fmtDateTime, telHref, smsHref, mailHref, mapHref, round2, lineTotal, totalsFor, STATUS_LABEL,
+} from './lib.js';
+
+// ---------------- shared bits ----------------
+function OwnerBar() {
+  const h = window.location.hash;
+  const on = (p) => (p === '/' ? h === '' || h === '#/' || h.startsWith('#/request') : h.startsWith('#' + p)) ? 'on' : '';
+  return (
+    <div className="bar noprint">
+      <a className="brand" href="#/">Running With Tools<small>Jobs</small></a>
+      <div className="nav">
+        <a className={on('/')} href="#/">Jobs</a>
+        <a className={on('/new')} href="#/new">+ New</a>
+        <a className={on('/subs')} href="#/subs">Subs</a>
+        <a className={on('/settings')} href="#/settings">Settings</a>
+        <button className="link" onClick={() => sb.auth.signOut()}>Sign out</button>
+      </div>
+    </div>
+  );
+}
+const Page = ({ children }) => (<><OwnerBar /><div className="wrap">{children}</div></>);
+
+async function q(promise) {
+  const { data, error } = await promise;
+  if (error) throw new Error(error.message);
+  return data;
+}
+async function logActivity(request_id, event, detail) {
+  await sb.from('activity').insert({ request_id, actor: 'owner', event, detail: detail || null });
+}
+const first = (n) => String(n || '').split(' ')[0] || 'there';
+
+function SendBox({ url, phone, email, smsText, subject, emailText }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => { try { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* ignore */ } };
+  return (
+    <div className="card soft">
+      <div className="linkbox"><input readOnly value={url} onFocus={(e) => e.target.select()} /><button className="btn sm" onClick={copy}>{copied ? 'Copied' : 'Copy'}</button></div>
+      <div className="btns">
+        {phone && <a className="btn sm" href={smsHref(phone, smsText)}>Text it</a>}
+        {email && <a className="btn sm alt" href={mailHref(email, subject, emailText || smsText)}>Email it</a>}
+        <a className="btn sm alt" href={url} target="_blank" rel="noreferrer">Open</a>
+      </div>
+    </div>
+  );
+}
+
+// ---------------- Login ----------------
+export function Login() {
+  const [email, setEmail] = useState('');
+  const [sent, setSent] = useState(false);
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const go = async (e) => {
+    e.preventDefault(); setErr(''); setBusy(true);
+    const { error } = await sb.auth.signInWithOtp({ email: email.trim(), options: { emailRedirectTo: appBase() } });
+    setBusy(false);
+    if (error) setErr(error.message); else setSent(true);
+  };
+  return (
+    <>
+      <div className="bar"><div className="brand">Running With Tools<small>Office sign in</small></div></div>
+      <div className="wrap narrow">
+        <h1>Sign in</h1>
+        {sent ? <div className="ok">Check your email for a sign-in link. Open it on <strong>this same device and browser</strong>.</div> : (
+          <form onSubmit={go}>
+            <label>Email</label>
+            <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
+            {err && <div className="err">{err}</div>}
+            <div className="btns"><button className="btn" disabled={busy}>Email me a sign-in link</button></div>
+          </form>)}
+        <p className="small muted" style={{ marginTop: 30 }}>Customers: <a href="#/quote">request a quote here</a>.</p>
+      </div>
+    </>
+  );
+}
+
+// ---------------- Dashboard ----------------
+const FILTERS = [
+  ['open', 'Open', ['new', 'assigned', 'priced', 'estimate_sent', 'approved', 'scheduled', 'in_progress', 'completed', 'invoiced']],
+  ['new', 'New', ['new']],
+  ['pricing', 'Pricing', ['assigned', 'priced']],
+  ['estimate', 'Estimate out', ['estimate_sent']],
+  ['schedule', 'To schedule', ['approved']],
+  ['active', 'Scheduled', ['scheduled', 'in_progress']],
+  ['bill', 'To bill / collect', ['completed', 'invoiced']],
+  ['done', 'Done', ['paid', 'closed', 'cancelled']],
+];
+
+export function Dashboard() {
+  const [rows, setRows] = useState(null);
+  const [err, setErr] = useState('');
+  const [filter, setFilter] = useState('open');
+  const [search, setSearch] = useState('');
+  useEffect(() => {
+    (async () => {
+      try {
+        const data = await q(sb.from('requests').select('id, number, status, urgency, work_types, description, created_at, updated_at, customers(name, phone), properties(address, town)').order('created_at', { ascending: false }).limit(500));
+        setRows(data);
+        // keep the app address current so links in owner emails work
+        const s = await q(sb.from('settings').select('app_url').eq('id', 1).single());
+        if (s.app_url !== appBase()) await sb.from('settings').update({ app_url: appBase() }).eq('id', 1);
+      } catch (e) { setErr(e.message); }
+    })();
+  }, []);
+  const counts = useMemo(() => Object.fromEntries(FILTERS.map(([k, , st]) => [k, (rows || []).filter((r) => st.includes(r.status)).length])), [rows]);
+  const shown = (rows || []).filter((r) => FILTERS.find((f) => f[0] === filter)[2].includes(r.status))
+    .filter((r) => !search || JSON.stringify([r.number, r.customers?.name, r.customers?.phone, r.properties?.address, r.description]).toLowerCase().includes(search.toLowerCase()));
+  return (
+    <Page>
+      <div className="spread"><h1>Jobs</h1><a className="btn sm" href="#/new">+ New request</a></div>
+      {err && <div className="err">{err}</div>}
+      <div className="tabs">{FILTERS.map(([k, label]) => <button key={k} className={'btn sm' + (filter === k ? '' : ' alt')} onClick={() => setFilter(k)}>{label} ({counts[k] || 0})</button>)}</div>
+      <input placeholder="Search name, phone, address, job #" value={search} onChange={(e) => setSearch(e.target.value)} style={{ marginBottom: 12 }} />
+      {!rows ? <p>Loading…</p> : !shown.length ? <p className="muted">Nothing here.</p> : (
+        <div className="list">{shown.map((r) => (
+          <a key={r.id} className="req" href={`#/request/${r.id}`}>
+            <div className="spread"><strong>#{r.number} · {r.customers?.name}</strong>
+              <span>{/emergency/i.test(r.urgency || '') && <span className="badge urgent">Emergency</span>} <span className="badge">{STATUS_LABEL[r.status]}</span></span></div>
+            <div className="small">{r.properties?.address}{r.properties?.town ? ', ' + r.properties.town : ''} · {(r.work_types || []).join(', ')}</div>
+            <div className="small muted">{(r.description || '').slice(0, 140)}{(r.description || '').length > 140 ? '…' : ''}</div>
+            <div className="small muted">Received {fmtDateTime(r.created_at)}</div>
+          </a>))}</div>)}
+      <p className="small muted" style={{ marginTop: 30 }}>Customer quote form: <a href="#/quote">{link('/quote')}</a></p>
+    </Page>
+  );
+}
+
+// ---------------- New request (phone calls etc.) ----------------
+export function NewRequest() {
+  const [f, setF] = useState({ name: '', phone: '', email: '', address: '', town: '', description: '', work_types: '', urgency: 'Flexible', source: 'phone' });
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
+  const save = async (e) => {
+    e.preventDefault(); setErr(''); setBusy(true);
+    try {
+      const digits = f.phone.replace(/\D/g, '').slice(-10);
+      const existing = digits ? (await q(sb.from('customers').select('id, phone'))).find((c) => (c.phone || '').replace(/\D/g, '').slice(-10) === digits) : null;
+      const cust = existing || await q(sb.from('customers').insert({ name: f.name, phone: f.phone, email: f.email || null }).select('id').single());
+      const prop = await q(sb.from('properties').insert({ customer_id: cust.id, address: f.address, town: f.town || null }).select('id').single());
+      const r = await q(sb.from('requests').insert({
+        customer_id: cust.id, property_id: prop.id, description: f.description, urgency: f.urgency, source: f.source,
+        work_types: f.work_types.split(',').map((s) => s.trim()).filter(Boolean),
+      }).select('id').single());
+      await logActivity(r.id, 'Request created by office', f.source);
+      window.location.hash = `/request/${r.id}`;
+    } catch (x) { setErr(x.message); setBusy(false); }
+  };
+  return (
+    <Page>
+      <h1>New request</h1>
+      <form onSubmit={save} className="card">
+        <div className="row"><div><label>Customer name</label><input required value={f.name} onChange={set('name')} /></div>
+          <div><label>Phone</label><input required value={f.phone} onChange={set('phone')} /></div>
+          <div><label>Email</label><input type="email" value={f.email} onChange={set('email')} /></div></div>
+        <div className="row"><div style={{ flex: '2 1 260px' }}><label>Address</label><input required value={f.address} onChange={set('address')} /></div>
+          <div><label>Town</label><input value={f.town} onChange={set('town')} /></div></div>
+        <label>Type of work (comma separated)</label><input value={f.work_types} onChange={set('work_types')} placeholder="Plumbing, Carpentry" />
+        <label>Description</label><textarea required value={f.description} onChange={set('description')} />
+        <div className="row"><div><label>Urgency</label><select value={f.urgency} onChange={set('urgency')}>{['Emergency (active leak, no power, safety issue)', 'Within a week', 'Within a month', 'Flexible'].map((u) => <option key={u}>{u}</option>)}</select></div>
+          <div><label>Source</label><select value={f.source} onChange={set('source')}>{['phone', 'website (WordPress form)', 'referral', 'repeat customer', 'other'].map((u) => <option key={u}>{u}</option>)}</select></div></div>
+        {err && <div className="err">{err}</div>}
+        <div className="btns"><button className="btn" disabled={busy}>Create request</button></div>
+      </form>
+    </Page>
+  );
+}
+
+// ---------------- Request detail (the whole job lifecycle) ----------------
+const blankEstItem = () => ({ kind: 'labor', description: '', qty: 1, unit: '', unit_cost: 0, unit_price: 0, taxable: false });
+
+export function RequestDetail({ id }) {
+  const [d, setD] = useState(null);
+  const [err, setErr] = useState('');
+  const load = async () => {
+    try {
+      const [req, subs, settings] = await Promise.all([
+        q(sb.from('requests').select(`*, customers(*), properties(*),
+          assignments(*, subcontractors(*), sub_price_items(*)),
+          estimates(*, estimate_items(*), signatures(signer_name, signed_at, signature_png, doc_hash, ip), time_proposals(*)),
+          jobs(*, subcontractors(name, phone, email)),
+          invoices(*, invoice_items(*), payments(*)),
+          activity(*)`).eq('id', id).single()),
+        q(sb.from('subcontractors').select('*').eq('active', true).order('name')),
+        q(sb.from('settings').select('*').eq('id', 1).single()),
+      ]);
+      req.assignments.sort((a, b) => a.created_at.localeCompare(b.created_at));
+      req.estimates.sort((a, b) => a.created_at.localeCompare(b.created_at));
+      req.invoices.sort((a, b) => a.created_at.localeCompare(b.created_at));
+      req.activity.sort((a, b) => b.created_at.localeCompare(a.created_at));
+      req.estimates.forEach((e) => e.estimate_items.sort((a, b) => a.sort - b.sort));
+      req.invoices.forEach((v) => v.invoice_items.sort((a, b) => a.sort - b.sort));
+      setD({ req, subs, settings });
+    } catch (e) { setErr(e.message); }
+  };
+  useEffect(() => { load(); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (err) return <Page><div className="err">{err}</div></Page>;
+  if (!d) return <Page>Loading…</Page>;
+  const { req, subs, settings } = d;
+  const c = req.customers, p = req.properties || {};
+  const setStatus = async (status) => { await sb.from('requests').update({ status }).eq('id', req.id); await logActivity(req.id, 'Status changed', STATUS_LABEL[status]); load(); };
+
+  return (
+    <Page>
+      <a href="#/" className="small noprint">← All jobs</a>
+      <div className="spread" style={{ marginTop: 6 }}>
+        <h1>#{req.number} · {c.name}</h1>
+        <select value={req.status} onChange={(e) => setStatus(e.target.value)} style={{ width: 'auto' }}>
+          {Object.entries(STATUS_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+      </div>
+      <div className="card">
+        <div className="grid2">
+          <div><label>Phone</label><a href={telHref(c.phone)}>{c.phone}</a> {c.phone && <a className="small" href={smsHref(c.phone, `Hi ${first(c.name)}, this is ${settings.business_name}. `)}>(text)</a>} {c.ok_to_text ? <span className="small muted">· OK to text</span> : null}</div>
+          <div><label>Email</label>{c.email ? <a href={`mailto:${c.email}`}>{c.email}</a> : '—'}</div>
+          <div><label>Address</label><a href={mapHref(`${p.address}, ${p.town || ''}`)} target="_blank" rel="noreferrer">{p.address}{p.town ? ', ' + p.town : ''}</a> <span className="small muted">{p.own_rent || ''}</span></div>
+          <div><label>Prefers</label>{c.contact_method || '—'}</div>
+          <div><label>Type of work</label>{(req.work_types || []).join(', ') || '—'}</div>
+          <div><label>Urgency</label>{/emergency/i.test(req.urgency || '') ? <span className="badge urgent">{req.urgency}</span> : req.urgency || '—'}</div>
+        </div>
+        <label>Description</label><div style={{ whiteSpace: 'pre-wrap' }}>{req.description}</div>
+        <InternalNotes req={req} reload={load} />
+      </div>
+      <HomeProfile property={p} reload={load} />
+      <SubsSection req={req} subs={subs} settings={settings} reload={load} />
+      <EstimatesSection req={req} settings={settings} reload={load} />
+      <JobsSection req={req} subs={subs} settings={settings} reload={load} />
+      <InvoicesSection req={req} settings={settings} reload={load} />
+      <div className="card"><h2>Activity</h2>
+        <div className="timeline">{req.activity.map((a) => <div key={a.id}><strong>{a.event}</strong> <span className="muted">· {a.actor} · {fmtDateTime(a.created_at)}</span>{a.detail ? <div className="muted">{a.detail}</div> : null}</div>)}</div>
+      </div>
+    </Page>
+  );
+}
+
+function InternalNotes({ req, reload }) {
+  const [v, setV] = useState(req.internal_notes || '');
+  const [saved, setSaved] = useState(false);
+  return (<>
+    <label>Internal notes (only you see these)</label>
+    <textarea value={v} onChange={(e) => { setV(e.target.value); setSaved(false); }} />
+    <div className="btns"><button className="btn sm alt" onClick={async () => { await sb.from('requests').update({ internal_notes: v }).eq('id', req.id); setSaved(true); reload(); }}>{saved ? 'Saved' : 'Save notes'}</button></div>
+  </>);
+}
+
+const PROFILE_FIELDS = [['home_type', 'Home type'], ['stories', 'Stories'], ['year_built', 'Year built'], ['features', 'Basement / crawl / attic / garage'],
+  ['water_heater', 'Water heater (type / age)'], ['hvac', 'HVAC (age)'], ['filter_size', 'HVAC filter size'], ['roof_age', 'Roof age'],
+  ['water_sewer', 'Water / sewer'], ['shutoffs', 'Shutoffs & panel location'], ['landlord_contact', 'Landlord contact'], ['access_notes', 'Access notes']];
+
+function HomeProfile({ property, reload }) {
+  const [open, setOpen] = useState(false);
+  const [f, setF] = useState(property);
+  useEffect(() => setF(property), [property]);
+  const filled = PROFILE_FIELDS.filter(([k]) => property[k]).length;
+  if (!property.id) return null;
+  return (
+    <div className="card">
+      <div className="spread"><h2 style={{ margin: 0 }}>Home profile</h2><button className="link" onClick={() => setOpen((o) => !o)}>{open ? 'Close' : `Edit (${filled}/${PROFILE_FIELDS.length} filled)`}</button></div>
+      {open && (<>
+        <div className="grid2">{PROFILE_FIELDS.map(([k, label]) => <div key={k}><label>{label}</label><input value={f[k] || ''} onChange={(e) => setF((x) => ({ ...x, [k]: e.target.value }))} /></div>)}</div>
+        <div className="btns"><button className="btn sm" onClick={async () => {
+          const patch = Object.fromEntries(PROFILE_FIELDS.map(([k]) => [k, f[k] || null]));
+          await sb.from('properties').update(patch).eq('id', property.id); setOpen(false); reload();
+        }}>Save home profile</button></div>
+      </>)}
+    </div>
+  );
+}
+
+// ----- Step 2: send to a sub -----
+function SubsSection({ req, subs, settings, reload }) {
+  const [subId, setSubId] = useState('');
+  const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false);
+  const assign = async () => {
+    if (!subId) return;
+    setBusy(true);
+    const a = await q(sb.from('assignments').insert({ request_id: req.id, sub_id: subId, message: msg || null }).select('id').single());
+    if (req.status === 'new') await sb.from('requests').update({ status: 'assigned' }).eq('id', req.id);
+    await logActivity(req.id, 'Sent to sub for pricing', subs.find((s) => s.id === subId)?.name);
+    setSubId(''); setMsg(''); setBusy(false); reload(); void a;
+  };
+  return (
+    <div className="card">
+      <h2>1 · Get a price from a sub</h2>
+      {req.assignments.map((a) => {
+        const url = link(`/s/${a.token}`);
+        const total = lineTotal(a.sub_price_items, 'unit_cost');
+        const s = a.subcontractors;
+        const text = `Hi ${first(s.name)}, new job for pricing from ${settings.business_name}: #${req.number}, ${(req.work_types || []).join(', ') || 'handyman work'} in ${req.properties?.town || 'the area'}. Details and price form: ${url}`;
+        return (
+          <div key={a.id} style={{ borderTop: '1px solid #ddd', paddingTop: 10, marginTop: 10 }}>
+            <div className="spread"><strong>{s.name}{s.company ? ` (${s.company})` : ''}</strong><span className="badge">{a.status}</span></div>
+            {a.status === 'priced' && (<>
+              <table className="small"><tbody>{a.sub_price_items.sort((x, y) => x.sort - y.sort).map((i) => <tr key={i.id}><td>{i.kind}</td><td>{i.description}</td><td className="num">{Number(i.qty)} {i.unit || ''}</td><td className="num">{fmt$(i.qty * i.unit_cost)}</td></tr>)}</tbody></table>
+              <div className="spread"><span className="small muted">{a.sub_days_estimate ? `Time: ${a.sub_days_estimate}` : ''}</span><strong>Sub cost: {fmt$(total)}</strong></div>
+              {a.sub_notes && <div className="small" style={{ whiteSpace: 'pre-wrap' }}>Notes: {a.sub_notes}</div>}
+            </>)}
+            {a.status === 'declined' && a.sub_notes && <div className="small muted">Reason: {a.sub_notes}</div>}
+            {['sent', 'viewed'].includes(a.status) && <SendBox url={url} phone={s.phone} email={s.email} smsText={text} subject={`Job #${req.number} for pricing`} />}
+            {a.status !== 'withdrawn' && <div className="btns"><button className="btn sm alt" onClick={async () => { if (window.confirm('Withdraw this job from the sub? Their link will stop working.')) { await sb.from('assignments').update({ status: 'withdrawn' }).eq('id', a.id); reload(); } }}>Withdraw</button></div>}
+          </div>);
+      })}
+      {subs.length ? (
+        <div style={{ marginTop: 12 }}>
+          <div className="row">
+            <div><label>Send to</label><select value={subId} onChange={(e) => setSubId(e.target.value)}><option value="">Choose a sub…</option>{subs.map((s) => <option key={s.id} value={s.id}>{s.name}{s.trades ? ` (${s.trades})` : ''}</option>)}</select></div>
+            <div style={{ flex: '2 1 260px' }}><label>Note to the sub (optional)</label><input value={msg} onChange={(e) => setMsg(e.target.value)} placeholder="e.g. Customer is home after 3pm" /></div>
+          </div>
+          <div className="btns"><button className="btn sm" disabled={!subId || busy} onClick={assign}>Create sub link</button></div>
+        </div>) : <p className="muted">Add your subs on the <a href="#/subs">Subs page</a> first.</p>}
+      <p className="small muted">Or skip this and write the estimate yourself below.</p>
+    </div>
+  );
+}
+
+// ----- Step 3: estimate -----
+function EstimatesSection({ req, settings, reload }) {
+  const [busy, setBusy] = useState(false);
+  const priced = req.assignments.filter((a) => a.status === 'priced');
+  const create = async (assignment) => {
+    setBusy(true);
+    const valid = new Date(); valid.setDate(valid.getDate() + Number(settings.estimate_valid_days || 30));
+    const e = await q(sb.from('estimates').insert({
+      request_id: req.id, assignment_id: assignment?.id || null, scope_text: req.description,
+      markup_pct: settings.default_markup_pct, tax_rate_pct: settings.tax_rate_pct, deposit_pct: settings.default_deposit_pct,
+      agreement_text: settings.agreement_text, valid_until: valid.toISOString().slice(0, 10),
+    }).select('id').single());
+    const m = 1 + Number(settings.default_markup_pct) / 100;
+    const items = assignment ? assignment.sub_price_items.sort((x, y) => x.sort - y.sort).map((i, k) => ({
+      estimate_id: e.id, sort: k, kind: i.kind, description: i.description, qty: i.qty, unit: i.unit, unit_cost: i.unit_cost, unit_price: round2(i.unit_cost * m),
+    })) : [{ estimate_id: e.id, sort: 0, ...blankEstItem() }];
+    await sb.from('estimate_items').insert(items);
+    await logActivity(req.id, 'Estimate drafted', assignment ? `from ${assignment.subcontractors.name}'s price` : 'blank');
+    setBusy(false); reload();
+  };
+  return (
+    <div className="card">
+      <h2>2 · Estimate to customer</h2>
+      {req.estimates.map((e) => <EstimateEditor key={e.id} est={e} req={req} settings={settings} reload={reload} />)}
+      {!req.estimates.some((e) => ['draft', 'sent', 'viewed', 'signed'].includes(e.status)) && (
+        <div className="btns">
+          {priced.map((a) => <button key={a.id} className="btn sm" disabled={busy} onClick={() => create(a)}>Build from {a.subcontractors.name}'s price ({fmt$(lineTotal(a.sub_price_items, 'unit_cost'))})</button>)}
+          <button className="btn sm alt" disabled={busy} onClick={() => create(null)}>Start a blank estimate</button>
+        </div>)}
+    </div>
+  );
+}
+
+function EstimateEditor({ est, req, settings, reload }) {
+  const locked = !['draft'].includes(est.status);
+  const [f, setF] = useState(est);
+  const [items, setItems] = useState(est.estimate_items.length ? est.estimate_items : [blankEstItem()]);
+  const [busy, setBusy] = useState(false);
+  const [showAgreement, setShowAgreement] = useState(false);
+  const [msg, setMsg] = useState('');
+  useEffect(() => { setF(est); setItems(est.estimate_items.length ? est.estimate_items : [blankEstItem()]); }, [est]);
+  const upd = (i, k, v) => setItems((x) => x.map((it, j) => (j === i ? { ...it, [k]: v } : it)));
+  const cost = lineTotal(items, 'unit_cost');
+  const t = totalsFor(items, f.tax_rate_pct);
+  const profit = round2(t.subtotal - cost);
+  const applyMarkup = () => { const m = 1 + Number(f.markup_pct) / 100; setItems((x) => x.map((i) => ({ ...i, unit_price: round2(Number(i.unit_cost) * m) }))); };
+
+  const save = async () => {
+    await q(sb.from('estimates').update({
+      scope_text: f.scope_text, markup_pct: f.markup_pct || 0, tax_rate_pct: f.tax_rate_pct || 0, deposit_pct: f.deposit_pct || 0,
+      valid_until: f.valid_until || null, agreement_text: f.agreement_text,
+    }).eq('id', est.id));
+    await q(sb.from('estimate_items').delete().eq('estimate_id', est.id));
+    const rows = items.filter((i) => i.description).map((i, k) => ({
+      estimate_id: est.id, sort: k, kind: i.kind, description: i.description, qty: Number(i.qty) || 1, unit: i.unit || null,
+      unit_cost: Number(i.unit_cost) || 0, unit_price: Number(i.unit_price) || 0, taxable: !!i.taxable,
+    }));
+    if (rows.length) await q(sb.from('estimate_items').insert(rows));
+  };
+  const doSave = async () => { setBusy(true); try { await save(); setMsg('Saved.'); reload(); } catch (e) { setMsg(e.message); } setBusy(false); };
+  const send = async () => {
+    if (!items.some((i) => i.description && Number(i.unit_price) > 0)) return setMsg('Add at least one priced line first.');
+    if (!window.confirm(`Send estimate for ${fmt$(t.total)}? After sending it's locked. You can void it and make a new one if needed.`)) return;
+    setBusy(true);
+    try {
+      await save();
+      await q(sb.from('estimates').update({ status: 'sent', sent_at: new Date().toISOString() }).eq('id', est.id));
+      if (['new', 'assigned', 'priced'].includes(req.status)) await sb.from('requests').update({ status: 'estimate_sent' }).eq('id', req.id);
+      await logActivity(req.id, 'Estimate sent', `#${est.number} · ${fmt$(t.total)}`);
+      reload();
+    } catch (e) { setMsg(e.message); }
+    setBusy(false);
+  };
+  const voidIt = async () => {
+    if (!window.confirm('Void this estimate? The customer link will stop working.')) return;
+    await sb.from('estimates').update({ status: 'void' }).eq('id', est.id);
+    await logActivity(req.id, 'Estimate voided', `#${est.number}`); reload();
+  };
+
+  const c = req.customers;
+  const url = link(`/e/${est.token}`);
+  const text = `Hi ${first(c.name)}, here's your estimate from ${settings.business_name}: ${url}\nYou can review it, sign, and pick a time right from your phone. Questions? Call ${settings.business_phone}.`;
+  const sig = est.signatures?.[0];
+
+  return (
+    <div style={{ borderTop: '1px solid #ddd', paddingTop: 10, marginTop: 10 }}>
+      <div className="spread"><strong>Estimate #{est.number}</strong><span className={'badge' + (est.status === 'signed' ? ' solid' : '')}>{est.status}</span></div>
+      {est.status === 'void' ? <p className="small muted">Voided.</p> : (<>
+        <div style={{ overflowX: 'auto' }}>
+          <table className="items"><thead><tr><th>Type</th><th style={{ minWidth: 180 }}>Description</th><th>Qty</th><th>Unit</th><th>Your cost</th><th>Price</th><th>Tax</th><th className="num">Amount</th><th></th></tr></thead>
+            <tbody>{items.map((it, i) => (
+              <tr key={i}>
+                <td><select disabled={locked} value={it.kind} onChange={(e) => upd(i, 'kind', e.target.value)}><option value="labor">Labor</option><option value="material">Material</option><option value="other">Other</option></select></td>
+                <td><input disabled={locked} value={it.description} onChange={(e) => upd(i, 'description', e.target.value)} /></td>
+                <td style={{ width: 64 }}><input disabled={locked} type="number" step="0.25" value={it.qty} onChange={(e) => upd(i, 'qty', e.target.value)} /></td>
+                <td style={{ width: 64 }}><input disabled={locked} value={it.unit || ''} onChange={(e) => upd(i, 'unit', e.target.value)} /></td>
+                <td style={{ width: 90 }}><input disabled={locked} type="number" step="0.01" value={it.unit_cost} onChange={(e) => upd(i, 'unit_cost', e.target.value)} /></td>
+                <td style={{ width: 90 }}><input disabled={locked} type="number" step="0.01" value={it.unit_price} onChange={(e) => upd(i, 'unit_price', e.target.value)} /></td>
+                <td><input disabled={locked} type="checkbox" checked={!!it.taxable} onChange={(e) => upd(i, 'taxable', e.target.checked)} /></td>
+                <td className="num">{fmt$((Number(it.qty) || 0) * (Number(it.unit_price) || 0))}</td>
+                <td>{!locked && <button className="link" onClick={() => setItems((x) => x.filter((_, j) => j !== i))}>✕</button>}</td>
+              </tr>))}</tbody></table>
+        </div>
+        {!locked && <div className="btns"><button className="btn sm alt" onClick={() => setItems((x) => [...x, blankEstItem()])}>+ Add line</button></div>}
+        <div className="row">
+          <div><label>Markup %</label><div className="linkbox"><input disabled={locked} type="number" value={f.markup_pct} onChange={(e) => setF((x) => ({ ...x, markup_pct: e.target.value }))} />{!locked && <button className="btn sm alt" onClick={applyMarkup}>Apply</button>}</div></div>
+          <div><label>Tax %</label><input disabled={locked} type="number" step="0.001" value={f.tax_rate_pct} onChange={(e) => setF((x) => ({ ...x, tax_rate_pct: e.target.value }))} /></div>
+          <div><label>Deposit %</label><input disabled={locked} type="number" value={f.deposit_pct} onChange={(e) => setF((x) => ({ ...x, deposit_pct: e.target.value }))} /></div>
+          <div><label>Valid until</label><input disabled={locked} type="date" value={f.valid_until || ''} onChange={(e) => setF((x) => ({ ...x, valid_until: e.target.value }))} /></div>
+        </div>
+        <div className="totals" style={{ marginTop: 10 }}>
+          <div className="muted"><span>Your cost</span><span>{fmt$(cost)}</span></div>
+          <div className="muted"><span>Your profit</span><span>{fmt$(profit)}{t.subtotal > 0 ? ` (${Math.round((profit / t.subtotal) * 100)}%)` : ''}</span></div>
+          <div><span>Subtotal</span><span>{fmt$(t.subtotal)}</span></div>
+          {t.tax > 0 && <div><span>Tax</span><span>{fmt$(t.tax)}</span></div>}
+          <div className="grand"><span>Customer total</span><span>{fmt$(t.total)}</span></div>
+        </div>
+        <label>Scope of work (customer sees this)</label>
+        <textarea disabled={locked} value={f.scope_text || ''} onChange={(e) => setF((x) => ({ ...x, scope_text: e.target.value }))} />
+        <button className="link small" onClick={() => setShowAgreement((v) => !v)}>{showAgreement ? 'Hide agreement' : 'View / edit agreement for this estimate'}</button>
+        {showAgreement && <textarea disabled={locked} style={{ minHeight: 260, fontSize: '.85rem' }} value={f.agreement_text || ''} onChange={(e) => setF((x) => ({ ...x, agreement_text: e.target.value }))} />}
+        {msg && <div className="small" style={{ marginTop: 6 }}>{msg}</div>}
+        <div className="btns">
+          {!locked && <button className="btn sm alt" disabled={busy} onClick={doSave}>Save draft</button>}
+          {!locked && <button className="btn sm" disabled={busy} onClick={send}>Send to customer</button>}
+          {['sent', 'viewed', 'declined'].includes(est.status) && <button className="btn sm danger" onClick={voidIt}>Void</button>}
+          <a className="btn sm alt" href={url} target="_blank" rel="noreferrer">{locked ? 'View customer page' : 'Preview'}</a>
+        </div>
+        {locked && est.status !== 'signed' && est.status !== 'declined' && <SendBox url={url} phone={c.phone} email={c.email} smsText={text} subject={`Your estimate from ${settings.business_name}`} />}
+        <div className="small muted">{est.sent_at && `Sent ${fmtDateTime(est.sent_at)}`}{est.viewed_at && ` · Opened ${fmtDateTime(est.viewed_at)}`}</div>
+        {est.status === 'declined' && <div className="err small">Declined{est.declined_reason ? `: ${est.declined_reason}` : ''}</div>}
+        {sig && (<div className="card soft" style={{ marginTop: 10 }}>
+          <strong>Signed by {sig.signer_name}</strong> · {fmtDateTime(sig.signed_at)}<br />
+          <img className="sigimg" src={sig.signature_png} alt="signature" />
+          <div className="small muted">Fingerprint {sig.doc_hash.slice(0, 16)}… · IP {sig.ip || 'n/a'}</div>
+        </div>)}
+      </>)}
+    </div>
+  );
+}
+
+// ----- Step 4: schedule & work order -----
+const WINDOW_START = { Morning: '08:00', Afternoon: '12:00', Evening: '17:00', 'Any time': '09:00' };
+
+function JobsSection({ req, subs, settings, reload }) {
+  const signed = req.estimates.find((e) => e.status === 'signed');
+  const proposals = signed?.time_proposals || [];
+  const defaultSub = req.assignments.find((a) => a.id === signed?.assignment_id)?.sub_id || '';
+  const [f, setF] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const pick = (p) => setF({ date: p?.proposed_date || '', time: WINDOW_START[p?.window_label] || '09:00', hours: 4, sub_id: defaultSub, instructions: '', proposal_id: p?.id || null });
+  const create = async () => {
+    if (!f.date) return;
+    setBusy(true);
+    const start = new Date(`${f.date}T${f.time}:00`);
+    const end = new Date(start.getTime() + Number(f.hours || 0) * 3600000);
+    await q(sb.from('jobs').insert({ request_id: req.id, estimate_id: signed?.id || null, sub_id: f.sub_id || null, scheduled_start: start.toISOString(), scheduled_end: end.toISOString(), instructions: f.instructions || null }));
+    if (f.proposal_id) await sb.from('time_proposals').update({ chosen: true }).eq('id', f.proposal_id);
+    await sb.from('requests').update({ status: 'scheduled' }).eq('id', req.id);
+    await logActivity(req.id, 'Job scheduled', fmtDateTime(start.toISOString()));
+    setF(null); setBusy(false); reload();
+  };
+  const c = req.customers;
+  const active = req.jobs.filter((j) => j.status !== 'cancelled');
+  if (!signed && !active.length) return null;
+  return (
+    <div className="card">
+      <h2>3 · Schedule &amp; work order</h2>
+      {proposals.length > 0 && !active.length && (<>
+        <p>Customer suggested:</p>
+        <div className="btns">{proposals.map((p) => <button key={p.id} className="btn sm alt" onClick={() => pick(p)}>{fmtDate(p.proposed_date)} · {p.window_label}</button>)}
+          <button className="btn sm alt" onClick={() => pick(null)}>Other time</button></div>
+        {proposals[0]?.note && <p className="small muted">Customer note: {proposals[0].note}</p>}
+      </>)}
+      {!proposals.length && !active.length && <div className="btns"><button className="btn sm" onClick={() => pick(null)}>Schedule job</button></div>}
+      {f && (
+        <div className="card soft" style={{ marginTop: 10 }}>
+          <div className="row">
+            <div><label>Date</label><input type="date" value={f.date} onChange={(e) => setF((x) => ({ ...x, date: e.target.value }))} /></div>
+            <div><label>Start time</label><input type="time" value={f.time} onChange={(e) => setF((x) => ({ ...x, time: e.target.value }))} /></div>
+            <div><label>Hours</label><input type="number" step="0.5" value={f.hours} onChange={(e) => setF((x) => ({ ...x, hours: e.target.value }))} /></div>
+            <div><label>Who's doing it</label><select value={f.sub_id} onChange={(e) => setF((x) => ({ ...x, sub_id: e.target.value }))}><option value="">Me</option>{subs.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></div>
+          </div>
+          <label>Instructions for the work order</label>
+          <textarea value={f.instructions} onChange={(e) => setF((x) => ({ ...x, instructions: e.target.value }))} />
+          <div className="btns"><button className="btn sm" disabled={busy || !f.date} onClick={create}>Confirm &amp; create work order</button><button className="btn sm alt" onClick={() => setF(null)}>Cancel</button></div>
+        </div>)}
+      {req.jobs.map((j) => {
+        const wo = link(`/w/${j.token}`);
+        const when = fmtDateTime(j.scheduled_start);
+        const custText = `Hi ${first(c.name)}, you're confirmed with ${settings.business_name} for ${when}. We'll text when we're on the way. Questions? ${settings.business_phone}`;
+        const subText = `You're booked: Job #${req.number} on ${when} at ${req.properties?.address}${req.properties?.town ? ', ' + req.properties.town : ''}. Work order: ${wo}`;
+        return (
+          <div key={j.id} style={{ borderTop: '1px solid #ddd', paddingTop: 10, marginTop: 10 }}>
+            <div className="spread"><strong>{when}{j.subcontractors ? ` · ${j.subcontractors.name}` : ' · You'}</strong><span className="badge">{j.status.replace('_', ' ')}</span></div>
+            {j.status !== 'cancelled' && (<>
+              <p className="small" style={{ margin: '8px 0 0' }}><strong>Confirm with the customer:</strong></p>
+              <div className="btns">{c.phone && <a className="btn sm" href={smsHref(c.phone, custText)}>Text customer</a>}{c.email && <a className="btn sm alt" href={mailHref(c.email, `You're scheduled: ${when}`, custText)}>Email customer</a>}</div>
+              <p className="small" style={{ margin: '8px 0 0' }}><strong>Work order for {j.subcontractors?.name || 'you'}:</strong></p>
+              <SendBox url={wo} phone={j.subcontractors?.phone} email={j.subcontractors?.email} smsText={subText} subject={`Work order: Job #${req.number}, ${when}`} />
+            </>)}
+            {j.completion_notes && <div className="small" style={{ whiteSpace: 'pre-wrap' }}>Completion notes: {j.completion_notes}</div>}
+            <div className="btns">
+              {['scheduled', 'in_progress'].includes(j.status) && <button className="btn sm alt" onClick={async () => { await sb.from('jobs').update({ status: 'completed', completed_at: new Date().toISOString() }).eq('id', j.id); await sb.from('requests').update({ status: 'completed' }).eq('id', req.id); await logActivity(req.id, 'Job marked complete'); reload(); }}>Mark complete</button>}
+              {j.status === 'scheduled' && <button className="btn sm danger" onClick={async () => { if (window.confirm('Cancel this scheduled job?')) { await sb.from('jobs').update({ status: 'cancelled' }).eq('id', j.id); await sb.from('requests').update({ status: 'approved' }).eq('id', req.id); await logActivity(req.id, 'Job cancelled', when); reload(); } }}>Cancel / reschedule</button>}
+            </div>
+          </div>);
+      })}
+    </div>
+  );
+}
+
+// ----- Step 5: invoice & payment -----
+function InvoicesSection({ req, settings, reload }) {
+  const [busy, setBusy] = useState(false);
+  const signed = req.estimates.find((e) => e.status === 'signed');
+  const hasFinal = req.invoices.some((v) => v.kind === 'final' && v.status !== 'void');
+  const createFinal = async () => {
+    setBusy(true);
+    const due = new Date(); due.setDate(due.getDate() + 15);
+    const inv = await q(sb.from('invoices').insert({ request_id: req.id, estimate_id: signed?.id || null, kind: 'final', tax_rate_pct: signed?.tax_rate_pct || settings.tax_rate_pct, due_date: due.toISOString().slice(0, 10) }).select('id').single());
+    const rows = (signed?.estimate_items || []).map((i, k) => ({ invoice_id: inv.id, sort: k, description: i.description, qty: i.qty, unit_price: i.unit_price, taxable: i.taxable }));
+    const depositPaid = round2(req.invoices.filter((v) => v.kind === 'deposit' && v.status !== 'void').reduce((a, v) => a + v.payments.reduce((s, p) => s + Number(p.amount), 0), 0));
+    if (depositPaid > 0) rows.push({ invoice_id: inv.id, sort: rows.length, description: 'Less deposit received', qty: 1, unit_price: -depositPaid, taxable: false });
+    if (!rows.length) rows.push({ invoice_id: inv.id, sort: 0, description: 'Labor and materials', qty: 1, unit_price: 0, taxable: false });
+    await sb.from('invoice_items').insert(rows);
+    await logActivity(req.id, 'Final invoice drafted');
+    setBusy(false); reload();
+  };
+  if (!signed && !req.invoices.length && !['completed', 'invoiced'].includes(req.status)) return null;
+  return (
+    <div className="card">
+      <h2>4 · Invoice &amp; payment</h2>
+      {req.invoices.map((v) => <InvoiceEditor key={v.id} inv={v} req={req} settings={settings} reload={reload} />)}
+      {!hasFinal && <div className="btns"><button className="btn sm" disabled={busy} onClick={createFinal}>Create final invoice{signed ? ' from estimate' : ''}</button></div>}
+    </div>
+  );
+}
+
+function InvoiceEditor({ inv, req, settings, reload }) {
+  const locked = inv.status !== 'draft';
+  const [items, setItems] = useState(inv.invoice_items);
+  const [due, setDue] = useState(inv.due_date || '');
+  const [notes, setNotes] = useState(inv.notes || '');
+  const [pay, setPay] = useState({ amount: '', method: 'check', note: '' });
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { setItems(inv.invoice_items); }, [inv]);
+  const upd = (i, k, v) => setItems((x) => x.map((it, j) => (j === i ? { ...it, [k]: v } : it)));
+  const t = totalsFor(items, inv.tax_rate_pct);
+  const paid = round2(inv.payments.reduce((a, p) => a + Number(p.amount), 0));
+  const balance = round2(t.total - paid);
+  const save = async () => {
+    await q(sb.from('invoices').update({ due_date: due || null, notes: notes || null }).eq('id', inv.id));
+    await q(sb.from('invoice_items').delete().eq('invoice_id', inv.id));
+    const rows = items.filter((i) => i.description).map((i, k) => ({ invoice_id: inv.id, sort: k, description: i.description, qty: Number(i.qty) || 1, unit_price: Number(i.unit_price) || 0, taxable: !!i.taxable }));
+    if (rows.length) await q(sb.from('invoice_items').insert(rows));
+  };
+  const send = async () => {
+    if (!window.confirm(`Send invoice for ${fmt$(t.total)}?`)) return;
+    setBusy(true);
+    await save();
+    await sb.from('invoices').update({ status: 'sent', sent_at: new Date().toISOString() }).eq('id', inv.id);
+    if (inv.kind === 'final') await sb.from('requests').update({ status: 'invoiced' }).eq('id', req.id);
+    await logActivity(req.id, 'Invoice sent', `#${inv.number} · ${fmt$(t.total)}`);
+    setBusy(false); reload();
+  };
+  const record = async () => {
+    const amount = Number(pay.amount);
+    if (!(amount > 0)) return;
+    setBusy(true);
+    await sb.from('payments').insert({ invoice_id: inv.id, amount, method: pay.method, note: pay.note || null });
+    const newPaid = round2(paid + amount);
+    const full = newPaid >= t.total - 0.005;
+    await sb.from('invoices').update({ status: full ? 'paid' : 'partial', paid_at: full ? new Date().toISOString() : null }).eq('id', inv.id);
+    if (full && inv.kind === 'final') await sb.from('requests').update({ status: 'paid' }).eq('id', req.id);
+    await logActivity(req.id, 'Payment recorded', `${fmt$(amount)} ${pay.method} on invoice #${inv.number}`);
+    setPay({ amount: '', method: 'check', note: '' }); setBusy(false); reload();
+  };
+  const c = req.customers;
+  const url = link(`/i/${inv.token}`);
+  const text = `Hi ${first(c.name)}, here's your ${inv.kind === 'deposit' ? 'deposit ' : ''}invoice from ${settings.business_name} for ${fmt$(balance)}: ${url}\nThank you!`;
+  return (
+    <div style={{ borderTop: '1px solid #ddd', paddingTop: 10, marginTop: 10 }}>
+      <div className="spread"><strong>{inv.kind === 'deposit' ? 'Deposit' : 'Invoice'} #{inv.number}</strong><span className={'badge' + (inv.status === 'paid' ? ' solid' : '')}>{inv.status}</span></div>
+      {inv.status === 'void' ? <p className="small muted">Voided.</p> : (<>
+        <table className="items"><thead><tr><th>Description</th><th>Qty</th><th>Price</th><th>Tax</th><th className="num">Amount</th><th></th></tr></thead>
+          <tbody>{items.map((it, i) => (
+            <tr key={i}>
+              <td><input disabled={locked} value={it.description} onChange={(e) => upd(i, 'description', e.target.value)} /></td>
+              <td style={{ width: 64 }}><input disabled={locked} type="number" value={it.qty} onChange={(e) => upd(i, 'qty', e.target.value)} /></td>
+              <td style={{ width: 100 }}><input disabled={locked} type="number" step="0.01" value={it.unit_price} onChange={(e) => upd(i, 'unit_price', e.target.value)} /></td>
+              <td><input disabled={locked} type="checkbox" checked={!!it.taxable} onChange={(e) => upd(i, 'taxable', e.target.checked)} /></td>
+              <td className="num">{fmt$((Number(it.qty) || 0) * (Number(it.unit_price) || 0))}</td>
+              <td>{!locked && <button className="link" onClick={() => setItems((x) => x.filter((_, j) => j !== i))}>✕</button>}</td>
+            </tr>))}</tbody></table>
+        {!locked && <div className="btns"><button className="btn sm alt" onClick={() => setItems((x) => [...x, { description: '', qty: 1, unit_price: 0, taxable: false }])}>+ Add line</button></div>}
+        {!locked && <div className="row"><div><label>Due date</label><input type="date" value={due} onChange={(e) => setDue(e.target.value)} /></div><div style={{ flex: '2 1 260px' }}><label>Note on invoice</label><input value={notes} onChange={(e) => setNotes(e.target.value)} /></div></div>}
+        <div className="totals" style={{ marginTop: 10 }}>
+          <div><span>Total</span><span>{fmt$(t.total)}</span></div>
+          <div><span>Paid</span><span>{fmt$(paid)}</span></div>
+          <div className="grand"><span>Balance</span><span>{fmt$(balance)}</span></div>
+        </div>
+        <div className="btns">
+          {!locked && <button className="btn sm alt" disabled={busy} onClick={async () => { setBusy(true); await save(); setBusy(false); reload(); }}>Save draft</button>}
+          {!locked && <button className="btn sm" disabled={busy} onClick={send}>Send invoice</button>}
+          {inv.status !== 'paid' && <button className="btn sm danger" onClick={async () => { if (window.confirm('Void this invoice?')) { await sb.from('invoices').update({ status: 'void' }).eq('id', inv.id); reload(); } }}>Void</button>}
+          {locked && <a className="btn sm alt" href={url} target="_blank" rel="noreferrer">View customer page</a>}
+        </div>
+        {locked && balance > 0 && <SendBox url={url} phone={c.phone} email={c.email} smsText={text} subject={`Invoice #${inv.number} from ${settings.business_name}`} />}
+        {inv.payments.length > 0 && <div className="small">{inv.payments.map((p) => <div key={p.id}>{fmtDate(p.paid_at)} · {fmt$(p.amount)} · {p.method}{p.note ? ` · ${p.note}` : ''}</div>)}</div>}
+        {locked && balance > 0 && (
+          <div className="row" style={{ marginTop: 8 }}>
+            <div><label>Record payment</label><input type="number" step="0.01" placeholder={String(balance)} value={pay.amount} onChange={(e) => setPay((x) => ({ ...x, amount: e.target.value }))} /></div>
+            <div><label>Method</label><select value={pay.method} onChange={(e) => setPay((x) => ({ ...x, method: e.target.value }))}>{['check', 'cash', 'zelle', 'card', 'other'].map((m) => <option key={m}>{m}</option>)}</select></div>
+            <div><label>Note</label><input value={pay.note} onChange={(e) => setPay((x) => ({ ...x, note: e.target.value }))} placeholder="Check #" /></div>
+            <div style={{ flex: '0 0 auto' }}><button className="btn sm" disabled={busy} onClick={record}>Record</button></div>
+          </div>)}
+      </>)}
+    </div>
+  );
+}
+
+// ---------------- Subs ----------------
+const blankSub = { name: '', company: '', phone: '', email: '', trades: '', sc_registration: '', insurance_expires: '', notes: '', active: true };
+export function Subs() {
+  const [list, setList] = useState(null);
+  const [f, setF] = useState(null);
+  const [err, setErr] = useState('');
+  const load = async () => setList(await q(sb.from('subcontractors').select('*').order('active', { ascending: false }).order('name')));
+  useEffect(() => { load().catch((e) => setErr(e.message)); }, []);
+  const save = async (e) => {
+    e.preventDefault(); setErr('');
+    const row = { ...f, insurance_expires: f.insurance_expires || null };
+    delete row.created_at;
+    try {
+      if (f.id) await q(sb.from('subcontractors').update(row).eq('id', f.id)); else { delete row.id; await q(sb.from('subcontractors').insert(row)); }
+      setF(null); load();
+    } catch (x) { setErr(x.message); }
+  };
+  const soon = (d) => d && new Date(d) < new Date(Date.now() + 30 * 86400000);
+  const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
+  return (
+    <Page>
+      <div className="spread"><h1>Subcontractors</h1><button className="btn sm" onClick={() => setF({ ...blankSub })}>+ Add sub</button></div>
+      {err && <div className="err">{err}</div>}
+      {f && (
+        <form className="card" onSubmit={save}>
+          <div className="row"><div><label>Name</label><input required value={f.name} onChange={set('name')} /></div><div><label>Company</label><input value={f.company || ''} onChange={set('company')} /></div></div>
+          <div className="row"><div><label>Mobile</label><input value={f.phone || ''} onChange={set('phone')} /></div><div><label>Email</label><input type="email" value={f.email || ''} onChange={set('email')} /></div></div>
+          <label>Trades</label><input value={f.trades || ''} onChange={set('trades')} placeholder="Plumbing, drywall" />
+          <div className="row"><div><label>SC registration / license #</label><input value={f.sc_registration || ''} onChange={set('sc_registration')} /></div><div><label>Insurance expires</label><input type="date" value={f.insurance_expires || ''} onChange={set('insurance_expires')} /></div></div>
+          <label>Notes</label><textarea value={f.notes || ''} onChange={set('notes')} />
+          <label className="check"><input type="checkbox" checked={!!f.active} onChange={set('active')} />Active</label>
+          <div className="btns"><button className="btn sm">Save</button><button type="button" className="btn sm alt" onClick={() => setF(null)}>Cancel</button></div>
+        </form>)}
+      {!list ? <p>Loading…</p> : !list.length ? <p className="muted">No subs yet. Add your first one.</p> : (
+        <table><thead><tr><th>Name</th><th className="hide-sm">Trades</th><th>Phone</th><th className="hide-sm">Insurance</th><th></th></tr></thead>
+          <tbody>{list.map((s) => (
+            <tr key={s.id} style={{ opacity: s.active ? 1 : 0.5 }}>
+              <td><strong>{s.name}</strong>{s.company ? <div className="small muted">{s.company}</div> : null}</td>
+              <td className="hide-sm">{s.trades}</td>
+              <td><a href={telHref(s.phone)}>{s.phone}</a></td>
+              <td className="hide-sm">{s.insurance_expires ? <span className={soon(s.insurance_expires) ? 'badge urgent' : ''}>{fmtDate(s.insurance_expires)}</span> : <span className="muted">not on file</span>}</td>
+              <td><button className="link" onClick={() => setF({ ...blankSub, ...s })}>Edit</button></td>
+            </tr>))}</tbody></table>)}
+      <p className="small muted" style={{ marginTop: 20 }}>Keep each sub's SC registration and certificate of insurance on file before sending them to a customer's home.</p>
+    </Page>
+  );
+}
+
+// ---------------- Settings ----------------
+export function Settings() {
+  const [f, setF] = useState(null);
+  const [msg, setMsg] = useState('');
+  useEffect(() => { q(sb.from('settings').select('*').eq('id', 1).single()).then(setF).catch((e) => setMsg(e.message)); }, []);
+  if (!f) return <Page>{msg || 'Loading…'}</Page>;
+  const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
+  const save = async () => {
+    const row = { ...f, updated_at: new Date().toISOString() };
+    delete row.id;
+    try { await q(sb.from('settings').update(row).eq('id', 1)); setMsg('Saved.'); } catch (e) { setMsg(e.message); }
+  };
+  return (
+    <Page>
+      <h1>Settings</h1>
+      <div className="card">
+        <div className="row"><div><label>Business name</label><input value={f.business_name} onChange={set('business_name')} /></div><div><label>Phone</label><input value={f.business_phone} onChange={set('business_phone')} /></div><div><label>Email</label><input value={f.business_email} onChange={set('business_email')} /></div></div>
+        <label>Service area</label><input value={f.service_area} onChange={set('service_area')} />
+        <div className="row">
+          <div><label>Default markup %</label><input type="number" value={f.default_markup_pct} onChange={set('default_markup_pct')} /></div>
+          <div><label>Sales tax %</label><input type="number" step="0.001" value={f.tax_rate_pct} onChange={set('tax_rate_pct')} /></div>
+          <div><label>Default deposit %</label><input type="number" value={f.default_deposit_pct} onChange={set('default_deposit_pct')} /></div>
+          <div><label>Estimates valid (days)</label><input type="number" value={f.estimate_valid_days} onChange={set('estimate_valid_days')} /></div>
+        </div>
+        <label>Payment instructions (shown on invoices)</label><textarea value={f.payment_instructions} onChange={set('payment_instructions')} />
+        <label>Standard agreement (copied onto each new estimate)</label>
+        <textarea style={{ minHeight: 400, fontSize: '.85rem' }} value={f.agreement_text} onChange={set('agreement_text')} />
+        <p className="small muted">Have a local attorney review this agreement before relying on it.</p>
+        {msg && <div className="ok">{msg}</div>}
+        <div className="btns"><button className="btn" onClick={save}>Save settings</button></div>
+      </div>
+    </Page>
+  );
+}

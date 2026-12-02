@@ -1,0 +1,404 @@
+// Public portal API for Running With Tools Jobs.
+// Everything here is reached WITHOUT logging in, so every action is gated by a
+// long random token (sub link, customer estimate link, invoice link, work order link).
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
+  auth: { persistSession: false },
+});
+
+const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
+const fail = (msg: string, status = 400) => json({ error: msg }, status);
+
+const str = (v: unknown, max = 2000) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+const num = (v: unknown) => {
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.round(n * 100) / 100 : 0;
+};
+const money = (n: number) => Math.round(n * 100) / 100;
+
+async function sha256(text: string) {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+async function settings() {
+  const { data } = await db.from("settings").select("*").eq("id", 1).single();
+  return data!;
+}
+
+async function log(request_id: string | null, actor: string, event: string, detail?: string) {
+  await db.from("activity").insert({ request_id, actor, event, detail: detail ?? null });
+}
+
+// Optional email to the owner (works once RESEND_API_KEY is set as a secret).
+async function emailOwner(subject: string, text: string) {
+  const key = Deno.env.get("RESEND_API_KEY");
+  if (!key) return;
+  const s = await settings();
+  const from = Deno.env.get("RESEND_FROM") || "RWT Jobs <onboarding@resend.dev>";
+  try {
+    await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ from, to: [s.business_email], subject, text }),
+    });
+  } catch (_) { /* email is best-effort */ }
+}
+
+function appLink(s: { app_url: string }, path: string) {
+  return s.app_url ? `${s.app_url.replace(/\/$/, "")}/#${path}` : `#${path}`;
+}
+
+// ---------- totals ----------
+type Item = { qty: number; unit_price: number; taxable: boolean };
+function totals(items: Item[], taxPct: number) {
+  const subtotal = money(items.reduce((a, i) => a + Number(i.qty) * Number(i.unit_price), 0));
+  const taxable = items.filter((i) => i.taxable).reduce((a, i) => a + Number(i.qty) * Number(i.unit_price), 0);
+  const tax = money((taxable * Number(taxPct)) / 100);
+  return { subtotal, tax, total: money(subtotal + tax) };
+}
+
+// ---------- actions ----------
+async function intake(b: Record<string, unknown>) {
+  if (str(b.website)) return json({ ok: true }); // honeypot: bots fill hidden field
+  const name = str(b.name, 120), phone = str(b.phone, 40), address = str(b.address, 200);
+  const description = str(b.description, 5000);
+  if (!name || !phone || !address || !description) return fail("Please fill in name, phone, address and a description.");
+  const email = str(b.email, 200).toLowerCase() || null;
+  const digits = phone.replace(/\D/g, "").slice(-10);
+
+  // Match an existing customer by phone or email, so repeat customers build history.
+  let customerId: string | null = null;
+  const { data: cands } = await db.from("customers").select("id, phone, email").limit(500);
+  for (const c of cands ?? []) {
+    if ((c.phone && c.phone.replace(/\D/g, "").slice(-10) === digits) || (email && c.email && c.email.toLowerCase() === email)) {
+      customerId = c.id;
+      break;
+    }
+  }
+  const okToText = b.ok_to_text === true || b.ok_to_text === "true";
+  if (!customerId) {
+    const { data: c, error } = await db.from("customers").insert({
+      name, phone, email, contact_method: str(b.contact_method, 20) || null, ok_to_text: okToText,
+    }).select("id").single();
+    if (error) return fail("Could not save your request. Please call us.", 500);
+    customerId = c.id;
+  } else {
+    await db.from("customers").update({ contact_method: str(b.contact_method, 20) || null, ...(okToText ? { ok_to_text: true } : {}), ...(email ? { email } : {}) }).eq("id", customerId);
+  }
+
+  let propertyId: string | null = null;
+  const { data: props } = await db.from("properties").select("id, address").eq("customer_id", customerId);
+  const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const match = (props ?? []).find((p) => norm(p.address) === norm(address));
+  if (match) propertyId = match.id;
+  else {
+    const { data: p } = await db.from("properties").insert({
+      customer_id: customerId, address, town: str(b.town, 80) || null, zip: str(b.zip, 12) || null,
+      own_rent: str(b.own_rent, 40) || null, access_notes: str(b.notes, 2000) || null,
+    }).select("id").single();
+    propertyId = p?.id ?? null;
+  }
+
+  const workTypes = Array.isArray(b.work_types) ? (b.work_types as unknown[]).map((w) => str(w, 60)).filter(Boolean).slice(0, 12) : [];
+  const { data: r, error: rErr } = await db.from("requests").insert({
+    customer_id: customerId, property_id: propertyId, work_types: workTypes, description,
+    urgency: str(b.urgency, 80) || null, returning_customer: b.returning === true || b.returning === "true",
+    internal_notes: str(b.notes, 2000) || null, source: "app form",
+  }).select("id, number").single();
+  if (rErr) return fail("Could not save your request. Please call us.", 500);
+  await log(r.id, "customer", "Request submitted", `${name} · ${address}`);
+
+  const s = await settings();
+  await emailOwner(`New request #${r.number}: ${name} (${str(b.town, 80) || "no town"})`,
+    `${name}\n${phone}${email ? "\n" + email : ""}\n${address}${b.town ? ", " + str(b.town) : ""}\n\nWork: ${workTypes.join(", ")}\nUrgency: ${str(b.urgency)}\n\n${description}\n\nNotes: ${str(b.notes)}\n\nOpen: ${appLink(s, `/request/${r.id}`)}`);
+  return json({ ok: true, number: r.number });
+}
+
+async function getAssignment(token: string) {
+  const { data } = await db.from("assignments").select("*, subcontractors(name, company), requests(*, customers(name), properties(*))").eq("token", token).single();
+  return data;
+}
+
+async function subView(token: string) {
+  const a = await getAssignment(token);
+  if (!a || a.status === "withdrawn") return fail("This link is no longer active.", 404);
+  if (!a.viewed_at) {
+    await db.from("assignments").update({ viewed_at: new Date().toISOString(), status: a.status === "sent" ? "viewed" : a.status }).eq("id", a.id);
+    await log(a.request_id, "sub", "Sub opened the job", a.subcontractors?.name);
+  }
+  const { data: items } = await db.from("sub_price_items").select("kind, description, qty, unit, unit_cost").eq("assignment_id", a.id).order("sort");
+  const r = a.requests, p = r.properties;
+  const s = await settings();
+  return json({
+    business: { name: s.business_name, phone: s.business_phone },
+    sub: a.subcontractors, status: a.status, message: a.message, notes: a.sub_notes, days: a.sub_days_estimate,
+    request: {
+      number: r.number, work_types: r.work_types, description: r.description, urgency: r.urgency,
+      customer_first_name: (r.customers?.name || "").split(" ")[0],
+      address: p?.address, town: p?.town, access_notes: p?.access_notes, home_type: p?.home_type, year_built: p?.year_built,
+    },
+    items: items ?? [],
+  });
+}
+
+async function subSubmit(token: string, b: Record<string, unknown>) {
+  const a = await getAssignment(token);
+  if (!a || a.status === "withdrawn") return fail("This link is no longer active.", 404);
+  if (b.decline === true) {
+    await db.from("assignments").update({ status: "declined", sub_notes: str(b.notes, 3000) || null }).eq("id", a.id);
+    await log(a.request_id, "sub", "Sub declined", `${a.subcontractors?.name}: ${str(b.notes, 300)}`);
+    await emailOwner(`Sub declined request #${a.requests.number}`, `${a.subcontractors?.name} declined.\n${str(b.notes)}`);
+    return json({ ok: true });
+  }
+  const raw = Array.isArray(b.items) ? (b.items as Record<string, unknown>[]) : [];
+  const items = raw.slice(0, 60).map((i, idx) => ({
+    assignment_id: a.id, sort: idx,
+    kind: ["labor", "material", "other"].includes(str(i.kind)) ? str(i.kind) : "labor",
+    description: str(i.description, 300), qty: num(i.qty) || 1, unit: str(i.unit, 20) || null, unit_cost: num(i.unit_cost),
+  })).filter((i) => i.description);
+  if (!items.length) return fail("Add at least one line item.");
+  await db.from("sub_price_items").delete().eq("assignment_id", a.id);
+  await db.from("sub_price_items").insert(items);
+  await db.from("assignments").update({
+    status: "priced", priced_at: new Date().toISOString(), sub_notes: str(b.notes, 3000) || null, sub_days_estimate: str(b.days, 80) || null,
+  }).eq("id", a.id);
+  const total = money(items.reduce((s, i) => s + i.qty * i.unit_cost, 0));
+  if (["new", "assigned"].includes(a.requests.status)) await db.from("requests").update({ status: "priced" }).eq("id", a.request_id);
+  await log(a.request_id, "sub", "Sub submitted price", `${a.subcontractors?.name}: $${total.toFixed(2)}`);
+  const s = await settings();
+  await emailOwner(`Price in for request #${a.requests.number}: $${total.toFixed(2)}`,
+    `${a.subcontractors?.name} priced request #${a.requests.number} at $${total.toFixed(2)} (your cost).\n\nReview and send the estimate: ${appLink(s, `/request/${a.request_id}`)}`);
+  return json({ ok: true, total });
+}
+
+async function getEstimate(token: string) {
+  const { data } = await db.from("estimates").select("*, requests(id, number, status, customers(name, email, phone), properties(address, town, zip))").eq("token", token).single();
+  return data;
+}
+
+async function estimateView(token: string, req: Request) {
+  const e = await getEstimate(token);
+  if (!e || ["draft", "void"].includes(e.status)) return fail("This estimate isn't available. Please contact us.", 404);
+  if (e.status === "sent") {
+    await db.from("estimates").update({ status: "viewed", viewed_at: new Date().toISOString() }).eq("id", e.id);
+    await log(e.request_id, "customer", "Customer opened estimate", `#${e.number}`);
+    e.status = "viewed";
+  }
+  const { data: items } = await db.from("estimate_items").select("kind, description, qty, unit, unit_price, taxable").eq("estimate_id", e.id).order("sort");
+  const t = totals(items ?? [], e.tax_rate_pct);
+  const { data: sig } = await db.from("signatures").select("signer_name, signed_at, signature_png").eq("estimate_id", e.id).order("signed_at", { ascending: false }).limit(1).maybeSingle();
+  const { data: props } = await db.from("time_proposals").select("proposed_date, window_label, chosen").eq("estimate_id", e.id).order("proposed_date");
+  const { data: dep } = await db.from("invoices").select("token, status").eq("estimate_id", e.id).eq("kind", "deposit").neq("status", "void").maybeSingle();
+  const { data: job } = await db.from("jobs").select("scheduled_start, scheduled_end, status").eq("estimate_id", e.id).neq("status", "cancelled").maybeSingle();
+  const s = await settings();
+  const expired = e.valid_until && e.status !== "signed" && new Date(e.valid_until + "T23:59:59") < new Date();
+  void req;
+  return json({
+    business: { name: s.business_name, phone: s.business_phone, email: s.business_email, service_area: s.service_area },
+    estimate: {
+      number: e.number, status: e.status, scope_text: e.scope_text, valid_until: e.valid_until, expired,
+      deposit_pct: e.deposit_pct, tax_rate_pct: e.tax_rate_pct, agreement_text: e.agreement_text, sent_at: e.sent_at,
+    },
+    request_number: e.requests.number,
+    customer: { name: e.requests.customers?.name },
+    property: e.requests.properties,
+    items: items ?? [], totals: t, deposit: money((t.total * Number(e.deposit_pct)) / 100),
+    signature: sig ?? null, proposals: props ?? [], deposit_invoice: dep ?? null, job: job ?? null,
+  });
+}
+
+async function estimateSign(token: string, b: Record<string, unknown>, req: Request) {
+  const e = await getEstimate(token);
+  if (!e || !["sent", "viewed"].includes(e.status)) return fail("This estimate can't be signed. Please contact us.", 409);
+  if (e.valid_until && new Date(e.valid_until + "T23:59:59") < new Date()) return fail("This estimate has expired. Please contact us for an updated one.", 409);
+  const signer = str(b.signer_name, 120);
+  const png = str(b.signature_png, 400000);
+  if (!signer) return fail("Please type your full name.");
+  if (!png.startsWith("data:image/png;base64,") || png.length < 500) return fail("Please draw your signature.");
+  if (b.agree !== true) return fail("Please check the box to accept the agreement.");
+  const rawProps = Array.isArray(b.proposals) ? (b.proposals as Record<string, unknown>[]) : [];
+  const proposals = rawProps.slice(0, 3).map((p) => ({ proposed_date: str(p.date, 10), window_label: str(p.window, 20) || "Any time" }))
+    .filter((p) => /^\d{4}-\d{2}-\d{2}$/.test(p.proposed_date));
+  if (!proposals.length) return fail("Please suggest at least one day that works for you.");
+
+  const { data: items } = await db.from("estimate_items").select("kind, description, qty, unit, unit_price, taxable").eq("estimate_id", e.id).order("sort");
+  const t = totals(items ?? [], e.tax_rate_pct);
+  const snapshot = {
+    estimate_number: e.number, request_number: e.requests.number, customer: e.requests.customers?.name,
+    property: e.requests.properties, scope_text: e.scope_text, items, totals: t, deposit_pct: e.deposit_pct,
+    agreement_text: e.agreement_text, valid_until: e.valid_until,
+  };
+  const docHash = await sha256(JSON.stringify(snapshot));
+  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || req.headers.get("cf-connecting-ip") || null;
+  const now = new Date().toISOString();
+  const { error } = await db.from("signatures").insert({
+    estimate_id: e.id, signer_name: signer, signature_png: png, agreed: true, doc_snapshot: snapshot, doc_hash: docHash,
+    ip, user_agent: str(req.headers.get("user-agent"), 400) || null,
+  });
+  if (error) return fail("Could not save your signature. Please try again.", 500);
+  await db.from("estimates").update({ status: "signed", signed_at: now }).eq("id", e.id);
+  await db.from("requests").update({ status: "approved" }).eq("id", e.request_id);
+  await db.from("time_proposals").insert(proposals.map((p) => ({ ...p, estimate_id: e.id, note: str(b.schedule_note, 500) || null })));
+
+  // Deposit invoice, if the estimate asks for one.
+  let depositToken: string | null = null;
+  const depositAmt = money((t.total * Number(e.deposit_pct)) / 100);
+  if (depositAmt > 0) {
+    const { data: inv } = await db.from("invoices").insert({
+      request_id: e.request_id, estimate_id: e.id, kind: "deposit", status: "sent", tax_rate_pct: 0,
+      sent_at: now, notes: `Deposit (${e.deposit_pct}%) for estimate #${e.number}`,
+    }).select("id, token").single();
+    if (inv) {
+      await db.from("invoice_items").insert({ invoice_id: inv.id, description: `Deposit, ${e.deposit_pct}% of estimate #${e.number}`, qty: 1, unit_price: depositAmt });
+      depositToken = inv.token;
+    }
+  }
+  await log(e.request_id, "customer", "Estimate signed", `${signer} · $${t.total.toFixed(2)} · ${proposals.map((p) => p.proposed_date + " " + p.window_label).join(", ")}`);
+  const s = await settings();
+  await emailOwner(`SIGNED: estimate #${e.number} ($${t.total.toFixed(2)})`,
+    `${signer} signed estimate #${e.number} for $${t.total.toFixed(2)}.\n\nSuggested times:\n${proposals.map((p) => `- ${p.proposed_date} ${p.window_label}`).join("\n")}\n${str(b.schedule_note) ? "\nNote: " + str(b.schedule_note) : ""}\n\nConfirm a time: ${appLink(s, `/request/${e.request_id}`)}`);
+  return json({ ok: true, deposit_token: depositToken });
+}
+
+async function estimateDecline(token: string, b: Record<string, unknown>) {
+  const e = await getEstimate(token);
+  if (!e || !["sent", "viewed"].includes(e.status)) return fail("This estimate can't be changed.", 409);
+  await db.from("estimates").update({ status: "declined", declined_reason: str(b.reason, 1000) || null }).eq("id", e.id);
+  await log(e.request_id, "customer", "Estimate declined", str(b.reason, 300));
+  await emailOwner(`Declined: estimate #${e.number}`, `${e.requests.customers?.name} declined estimate #${e.number}.\nReason: ${str(b.reason)}`);
+  return json({ ok: true });
+}
+
+async function getInvoice(token: string) {
+  const { data } = await db.from("invoices").select("*, requests(id, number, status, customers(name, email), properties(address, town))").eq("token", token).single();
+  return data;
+}
+
+async function invoiceState(inv: { id: string; tax_rate_pct: number }) {
+  const { data: items } = await db.from("invoice_items").select("description, qty, unit_price, taxable").eq("invoice_id", inv.id).order("sort");
+  const t = totals(items ?? [], inv.tax_rate_pct);
+  const { data: pays } = await db.from("payments").select("amount, method, paid_at").eq("invoice_id", inv.id).order("paid_at");
+  const paid = money((pays ?? []).reduce((a, p) => a + Number(p.amount), 0));
+  return { items: items ?? [], totals: t, payments: pays ?? [], paid, balance: money(Math.max(t.total - paid, 0)) };
+}
+
+async function invoiceView(token: string) {
+  const inv = await getInvoice(token);
+  if (!inv || ["draft", "void"].includes(inv.status)) return fail("This invoice isn't available. Please contact us.", 404);
+  const st = await invoiceState(inv);
+  const s = await settings();
+  return json({
+    business: { name: s.business_name, phone: s.business_phone, email: s.business_email },
+    invoice: { number: inv.number, kind: inv.kind, status: inv.status, notes: inv.notes, due_date: inv.due_date, sent_at: inv.sent_at },
+    request_number: inv.requests.number, customer: { name: inv.requests.customers?.name }, property: inv.requests.properties,
+    ...st, card_enabled: !!Deno.env.get("STRIPE_SECRET_KEY"), payment_instructions: s.payment_instructions,
+  });
+}
+
+async function invoiceCheckout(token: string) {
+  const key = Deno.env.get("STRIPE_SECRET_KEY");
+  if (!key) return fail("Card payments aren't set up yet. Please use the payment instructions on this page.", 409);
+  const inv = await getInvoice(token);
+  if (!inv || ["draft", "void", "paid"].includes(inv.status)) return fail("This invoice can't be paid online.", 409);
+  const st = await invoiceState(inv);
+  if (st.balance <= 0) return fail("This invoice is already paid.", 409);
+  const s = await settings();
+  const back = appLink(s, `/i/${token}`);
+  const form = new URLSearchParams();
+  form.set("mode", "payment");
+  form.set("success_url", back + "?paid=1");
+  form.set("cancel_url", back);
+  form.set("client_reference_id", inv.id);
+  form.set("metadata[invoice_id]", inv.id);
+  form.set("payment_intent_data[metadata][invoice_id]", inv.id);
+  if (inv.requests.customers?.email) form.set("customer_email", inv.requests.customers.email);
+  form.set("line_items[0][quantity]", "1");
+  form.set("line_items[0][price_data][currency]", "usd");
+  form.set("line_items[0][price_data][unit_amount]", String(Math.round(st.balance * 100)));
+  form.set("line_items[0][price_data][product_data][name]", `${s.business_name}: Invoice #${inv.number}${inv.kind === "deposit" ? " (deposit)" : ""}`);
+  const r = await fetch("https://api.stripe.com/v1/checkout/sessions", {
+    method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/x-www-form-urlencoded" }, body: form,
+  });
+  const out = await r.json();
+  if (!r.ok) return fail("Card payment couldn't start. Please try again or contact us.", 502);
+  return json({ url: out.url });
+}
+
+async function getJob(token: string) {
+  const { data } = await db.from("jobs").select("*, subcontractors(name), requests(id, number, description, work_types, customers(name, phone), properties(*))").eq("token", token).single();
+  return data;
+}
+
+async function jobView(token: string) {
+  const j = await getJob(token);
+  if (!j || j.status === "cancelled") return fail("This work order is no longer active.", 404);
+  let scope: unknown[] = [];
+  let scopeText = null;
+  if (j.estimate_id) {
+    const { data } = await db.from("estimate_items").select("kind, description, qty, unit").eq("estimate_id", j.estimate_id).order("sort");
+    scope = data ?? [];
+    const { data: e } = await db.from("estimates").select("scope_text, number").eq("id", j.estimate_id).single();
+    scopeText = e?.scope_text ?? null;
+  }
+  const s = await settings();
+  const r = j.requests, p = r.properties;
+  return json({
+    business: { name: s.business_name, phone: s.business_phone },
+    job: { status: j.status, scheduled_start: j.scheduled_start, scheduled_end: j.scheduled_end, instructions: j.instructions, completion_notes: j.completion_notes },
+    sub: j.subcontractors, request_number: r.number, work_types: r.work_types, description: r.description,
+    customer: r.customers, property: p, scope, scope_text: scopeText,
+  });
+}
+
+async function jobUpdate(token: string, b: Record<string, unknown>) {
+  const j = await getJob(token);
+  if (!j || j.status === "cancelled") return fail("This work order is no longer active.", 404);
+  const status = str(b.status, 20);
+  if (!["in_progress", "completed"].includes(status)) return fail("Invalid status.");
+  const patch: Record<string, unknown> = { status, completion_notes: str(b.notes, 4000) || j.completion_notes };
+  if (status === "completed") patch.completed_at = new Date().toISOString();
+  await db.from("jobs").update(patch).eq("id", j.id);
+  await db.from("requests").update({ status: status === "completed" ? "completed" : "in_progress" }).eq("id", j.request_id);
+  await log(j.request_id, "sub", status === "completed" ? "Job marked complete" : "Job started", `${j.subcontractors?.name ?? ""} ${str(b.notes, 300)}`);
+  if (status === "completed") {
+    const s = await settings();
+    await emailOwner(`Job complete: request #${j.requests.number}`, `${j.subcontractors?.name ?? "The sub"} marked request #${j.requests.number} complete.\n${str(b.notes)}\n\nSend the final invoice: ${appLink(s, `/request/${j.request_id}`)}`);
+  }
+  return json({ ok: true });
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+  if (req.method !== "POST") return fail("Method not allowed", 405);
+  let b: Record<string, unknown>;
+  try { b = await req.json(); } catch { return fail("Bad request"); }
+  const action = str(b.action, 40);
+  const token = str(b.token, 80);
+  try {
+    switch (action) {
+      case "intake": return await intake(b);
+      case "sub_view": return await subView(token);
+      case "sub_submit": return await subSubmit(token, b);
+      case "estimate_view": return await estimateView(token, req);
+      case "estimate_sign": return await estimateSign(token, b, req);
+      case "estimate_decline": return await estimateDecline(token, b);
+      case "invoice_view": return await invoiceView(token);
+      case "invoice_checkout": return await invoiceCheckout(token);
+      case "job_view": return await jobView(token);
+      case "job_update": return await jobUpdate(token, b);
+      default: return fail("Unknown action");
+    }
+  } catch (err) {
+    console.error(action, err);
+    return fail("Something went wrong. Please call us.", 500);
+  }
+});

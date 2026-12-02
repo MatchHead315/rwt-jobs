@@ -1,0 +1,461 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { portal, fmt$, fmtDate, fmtDateTime, telHref, mapHref, round2 } from './lib.js';
+
+const BIZ = 'Running With Tools Handyman';
+const BIZ_PHONE = '(314) 941-4573';
+
+export function PublicBar({ title, phone = BIZ_PHONE }) {
+  return (
+    <div className="bar">
+      <div className="brand">{BIZ}<small>{title}</small></div>
+      <a href={telHref(phone)} className="noprint" style={{ fontWeight: 700 }}>{phone}</a>
+    </div>
+  );
+}
+
+function useLoad(fn, deps) {
+  const [s, setS] = useState({ loading: true, data: null, error: '' });
+  const reload = () => {
+    setS((x) => ({ ...x, loading: true }));
+    fn().then((data) => setS({ loading: false, data, error: '' })).catch((e) => setS({ loading: false, data: null, error: e.message }));
+  };
+  useEffect(reload, deps); // eslint-disable-line react-hooks/exhaustive-deps
+  return [s, reload];
+}
+
+function Shell({ title, children, narrow = true }) {
+  return (<><PublicBar title={title} /><div className={'wrap' + (narrow ? ' narrow' : '')}>{children}</div></>);
+}
+
+// ================= Quote request form =================
+const WORK = ['Carpentry', 'Painting', 'Drywall', 'Plumbing', 'Electrical', 'Doors / windows', 'Outdoor / deck / fence', 'General repairs / to-do list', 'Other'];
+const TOWNS = ['Lake Wylie', 'Clover', 'York', 'Belmont', 'Cramerton', 'Other nearby area'];
+const URGENCY = ['Emergency (active leak, no power, safety issue)', 'Within a week', 'Within a month', 'Flexible'];
+
+function Radio({ name, options, value, onChange }) {
+  return (
+    <div>{options.map((o) => (
+      <label key={o} className="check"><input type="radio" name={name} checked={value === o} onChange={() => onChange(o)} />{o}</label>
+    ))}</div>
+  );
+}
+
+export function QuoteForm() {
+  const [f, setF] = useState({ returning: '', work_types: [], description: '', urgency: '', address: '', town: '', own_rent: '', name: '', phone: '', email: '', contact_method: '', notes: '', ok_to_text: false, website: '' });
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const [done, setDone] = useState(null);
+  const set = (k) => (v) => setF((x) => ({ ...x, [k]: v }));
+  const toggleWork = (w) => setF((x) => ({ ...x, work_types: x.work_types.includes(w) ? x.work_types.filter((y) => y !== w) : [...x.work_types, w] }));
+
+  const submit = async (e) => {
+    e.preventDefault();
+    setErr('');
+    if (!f.work_types.length) return setErr('Please pick at least one type of work.');
+    if (!f.urgency) return setErr('Please tell us how soon you need it.');
+    if (!f.town) return setErr('Please pick your town.');
+    if (!f.contact_method) return setErr('Please pick the best way to reach you.');
+    setBusy(true);
+    try {
+      const r = await portal('intake', { ...f, returning: f.returning.startsWith('Yes') });
+      setDone(r.number || true);
+      window.scrollTo(0, 0);
+    } catch (e2) { setErr(e2.message); } finally { setBusy(false); }
+  };
+
+  if (done) return (
+    <Shell title="Request a quote">
+      <h1>Thanks, we got your request!</h1>
+      <p>We'll reach out soon to talk through the job and set up your free estimate.</p>
+      <div className="card soft"><strong>Have photos of the problem?</strong><br />Text them to <a href={`sms:+13149414573`}>{BIZ_PHONE}</a> with your name. They help us quote accurately.</div>
+    </Shell>
+  );
+
+  return (
+    <Shell title="Request a quote">
+      <h1>Request a free quote</h1>
+      <p className="muted">Free estimate, no obligation. Takes about a minute.</p>
+      <form onSubmit={submit}>
+        <input className="hp" tabIndex={-1} autoComplete="off" value={f.website} onChange={(e) => set('website')(e.target.value)} aria-hidden="true" />
+        <div className="card">
+          <label>Have we worked with you before?</label>
+          <Radio name="ret" options={["No, I'm new", "Yes, I'm a returning customer"]} value={f.returning} onChange={set('returning')} />
+        </div>
+        <div className="card">
+          <h2>The job</h2>
+          <label>What do you need done?</label>
+          <div className="chips">{WORK.map((w) => <span key={w} className={'chip' + (f.work_types.includes(w) ? ' on' : '')} onClick={() => toggleWork(w)}>{w}</span>)}</div>
+          <label>Describe the problem or project</label>
+          <textarea required value={f.description} onChange={(e) => set('description')(e.target.value)} placeholder="e.g. Kitchen faucet drips constantly, and the cabinet door under the sink won't close." />
+          <label>How soon do you need it?</label>
+          <Radio name="urg" options={URGENCY} value={f.urgency} onChange={set('urgency')} />
+        </div>
+        <div className="card">
+          <h2>Where</h2>
+          <label>Street address</label>
+          <input required value={f.address} onChange={(e) => set('address')(e.target.value)} autoComplete="street-address" />
+          <label>Town</label>
+          <select required value={f.town} onChange={(e) => set('town')(e.target.value)}><option value="">Choose…</option>{TOWNS.map((t) => <option key={t}>{t}</option>)}</select>
+          <label>Do you own or rent?</label>
+          <Radio name="own" options={['Own', 'Rent', 'Property manager / landlord']} value={f.own_rent} onChange={set('own_rent')} />
+        </div>
+        <div className="card">
+          <h2>How to reach you</h2>
+          <label>Name</label>
+          <input required value={f.name} onChange={(e) => set('name')(e.target.value)} autoComplete="name" />
+          <label>Mobile phone</label>
+          <input required type="tel" value={f.phone} onChange={(e) => set('phone')(e.target.value)} autoComplete="tel" />
+          <label>Email (optional)</label>
+          <input type="email" value={f.email} onChange={(e) => set('email')(e.target.value)} autoComplete="email" />
+          <label>Best way to reach you</label>
+          <Radio name="cm" options={['Call', 'Text', 'Either']} value={f.contact_method} onChange={set('contact_method')} />
+          <label>Anything else we should know? (optional)</label>
+          <textarea value={f.notes} onChange={(e) => set('notes')(e.target.value)} placeholder="Best times to reach you, gate or parking info, pets, landlord contact if renting, other town…" />
+          <label className="check"><input type="checkbox" checked={f.ok_to_text} onChange={(e) => set('ok_to_text')(e.target.checked)} />It's OK to text me about this request and future maintenance reminders.</label>
+          <p className="small muted">Please don't include alarm codes, lockbox codes or payment details. We'll get anything like that by phone.</p>
+        </div>
+        {err && <div className="err">{err}</div>}
+        <button className="btn" disabled={busy} style={{ width: '100%' }}>{busy ? 'Sending…' : 'Get my free quote'}</button>
+      </form>
+    </Shell>
+  );
+}
+
+// ================= Subcontractor page (magic link) =================
+const blankSubItem = () => ({ kind: 'labor', description: '', qty: 1, unit: '', unit_cost: '' });
+
+export function SubPage({ token }) {
+  const [s, reload] = useLoad(() => portal('sub_view', { token }), [token]);
+  const [items, setItems] = useState([blankSubItem()]);
+  const [notes, setNotes] = useState('');
+  const [days, setDays] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState({ ok: '', err: '' });
+
+  useEffect(() => {
+    if (s.data) {
+      setItems(s.data.items?.length ? s.data.items.map((i) => ({ ...i })) : [blankSubItem()]);
+      setNotes(s.data.notes || '');
+      setDays(s.data.days || '');
+    }
+  }, [s.data]);
+
+  if (s.loading && !s.data) return <Shell title="Job for pricing">Loading…</Shell>;
+  if (s.error) return <Shell title="Job for pricing"><div className="err">{s.error}</div></Shell>;
+  const d = s.data, r = d.request;
+  const upd = (i, k, v) => setItems((x) => x.map((it, j) => (j === i ? { ...it, [k]: v } : it)));
+  const total = round2(items.reduce((a, i) => a + (Number(i.qty) || 0) * (Number(i.unit_cost) || 0), 0));
+
+  const submit = async (decline = false) => {
+    setMsg({ ok: '', err: '' });
+    if (decline && !window.confirm('Pass on this job?')) return;
+    setBusy(true);
+    try {
+      await portal('sub_submit', { token, decline, items, notes, days });
+      setMsg({ ok: decline ? 'Got it. We marked you as passing on this one.' : 'Price sent. Thanks! We\'ll let you know if it\'s approved.', err: '' });
+      reload();
+    } catch (e) { setMsg({ ok: '', err: e.message }); } finally { setBusy(false); }
+  };
+
+  return (
+    <Shell title={`Job #${r.number} · for pricing`} narrow={false}>
+      <div className="spread"><h1>Job #{r.number}</h1><span className="badge solid">{d.status}</span></div>
+      <p className="muted">Hi {d.sub?.name?.split(' ')[0] || 'there'}, please price this job. Your price comes to us, not the customer.</p>
+      {d.message && <div className="card soft"><strong>Note from the office:</strong><br />{d.message}</div>}
+      <div className="card">
+        <div className="grid2">
+          <div><label>Customer</label>{r.customer_first_name}</div>
+          <div><label>Address</label><a href={mapHref(`${r.address}, ${r.town || ''}`)} target="_blank" rel="noreferrer">{r.address}{r.town ? ', ' + r.town : ''}</a></div>
+          <div><label>Type of work</label>{(r.work_types || []).join(', ') || '—'}</div>
+          <div><label>Urgency</label>{r.urgency || '—'}</div>
+        </div>
+        <label>Description</label><div style={{ whiteSpace: 'pre-wrap' }}>{r.description}</div>
+        {r.access_notes && (<><label>Access notes</label><div style={{ whiteSpace: 'pre-wrap' }}>{r.access_notes}</div></>)}
+      </div>
+
+      <div className="card">
+        <h2>Your price</h2>
+        <p className="small muted">List labor and materials. This is what you'd charge us.</p>
+        <div style={{ overflowX: 'auto' }}>
+          <table className="items"><thead><tr><th>Type</th><th style={{ minWidth: 200 }}>Description</th><th>Qty</th><th>Unit</th><th>Unit cost</th><th className="num">Total</th><th></th></tr></thead>
+            <tbody>{items.map((it, i) => (
+              <tr key={i}>
+                <td><select value={it.kind} onChange={(e) => upd(i, 'kind', e.target.value)}><option value="labor">Labor</option><option value="material">Material</option><option value="other">Other</option></select></td>
+                <td><input value={it.description} onChange={(e) => upd(i, 'description', e.target.value)} placeholder="e.g. Replace kitchen faucet" /></td>
+                <td style={{ width: 70 }}><input type="number" step="0.25" value={it.qty} onChange={(e) => upd(i, 'qty', e.target.value)} /></td>
+                <td style={{ width: 80 }}><input value={it.unit || ''} onChange={(e) => upd(i, 'unit', e.target.value)} placeholder="hr, ea" /></td>
+                <td style={{ width: 100 }}><input type="number" step="0.01" value={it.unit_cost} onChange={(e) => upd(i, 'unit_cost', e.target.value)} /></td>
+                <td className="num">{fmt$((Number(it.qty) || 0) * (Number(it.unit_cost) || 0))}</td>
+                <td><button className="link" onClick={() => setItems((x) => x.filter((_, j) => j !== i))}>✕</button></td>
+              </tr>))}</tbody>
+          </table>
+        </div>
+        <div className="btns"><button className="btn alt sm" onClick={() => setItems((x) => [...x, blankSubItem()])}>+ Add line</button></div>
+        <div className="totals"><div className="grand"><span>Your total</span><span>{fmt$(total)}</span></div></div>
+        <label>How long will it take?</label>
+        <input value={days} onChange={(e) => setDays(e.target.value)} placeholder="e.g. 1 day, or 4 hours" />
+        <label>Notes for the office (questions, assumptions, exclusions)</label>
+        <textarea value={notes} onChange={(e) => setNotes(e.target.value)} />
+        {msg.err && <div className="err">{msg.err}</div>}
+        {msg.ok && <div className="ok">{msg.ok}</div>}
+        <div className="btns">
+          <button className="btn" disabled={busy} onClick={() => submit(false)}>{d.status === 'priced' ? 'Update my price' : 'Send my price'}</button>
+          <button className="btn alt" disabled={busy} onClick={() => submit(true)}>Pass on this job</button>
+        </div>
+      </div>
+      <p className="small muted">Questions? Call the office at <a href={telHref(d.business?.phone)}>{d.business?.phone}</a>.</p>
+    </Shell>
+  );
+}
+
+// ================= Signature pad =================
+function SignaturePad({ onChange }) {
+  const ref = useRef(null);
+  const drawing = useRef(false);
+  const dirty = useRef(false);
+  useEffect(() => {
+    const c = ref.current;
+    const ratio = window.devicePixelRatio || 1;
+    const rect = c.getBoundingClientRect();
+    c.width = rect.width * ratio; c.height = rect.height * ratio;
+    const ctx = c.getContext('2d');
+    ctx.scale(ratio, ratio); ctx.lineWidth = 2.5; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#000';
+    const pos = (e) => { const r = c.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+    const down = (e) => { e.preventDefault(); drawing.current = true; const [x, y] = pos(e); ctx.beginPath(); ctx.moveTo(x, y); c.setPointerCapture?.(e.pointerId); };
+    const move = (e) => { if (!drawing.current) return; e.preventDefault(); const [x, y] = pos(e); ctx.lineTo(x, y); ctx.stroke(); dirty.current = true; };
+    const up = () => { if (!drawing.current) return; drawing.current = false; if (dirty.current) onChange(c.toDataURL('image/png')); };
+    c.addEventListener('pointerdown', down); c.addEventListener('pointermove', move);
+    c.addEventListener('pointerup', up); c.addEventListener('pointerleave', up);
+    return () => { c.removeEventListener('pointerdown', down); c.removeEventListener('pointermove', move); c.removeEventListener('pointerup', up); c.removeEventListener('pointerleave', up); };
+  }, [onChange]);
+  const clear = () => { const c = ref.current; c.getContext('2d').clearRect(0, 0, c.width, c.height); dirty.current = false; onChange(''); };
+  return (<div><canvas ref={ref} className="sigpad" /><div className="spread small"><span className="muted">Sign above with your finger or mouse</span><button type="button" className="link" onClick={clear}>Clear</button></div></div>);
+}
+
+// ================= Customer estimate page =================
+const WINDOWS = ['Morning', 'Afternoon', 'Evening', 'Any time'];
+
+function EstimateDoc({ d }) {
+  const e = d.estimate;
+  return (
+    <>
+      <div className="spread">
+        <h1>Estimate #{e.number}</h1>
+        <span className="badge solid">{e.status === 'signed' ? 'Signed' : e.status === 'declined' ? 'Declined' : 'Awaiting approval'}</span>
+      </div>
+      <div className="grid2">
+        <div><label>Prepared for</label>{d.customer?.name}</div>
+        <div><label>Property</label>{d.property?.address}{d.property?.town ? ', ' + d.property.town : ''}</div>
+        <div><label>Date</label>{fmtDate(e.sent_at)}</div>
+        {e.valid_until && <div><label>Valid until</label>{fmtDate(e.valid_until)}</div>}
+      </div>
+      {e.scope_text && (<><h2 style={{ marginTop: 18 }}>Scope of work</h2><div style={{ whiteSpace: 'pre-wrap' }}>{e.scope_text}</div></>)}
+      <h2 style={{ marginTop: 18 }}>Pricing</h2>
+      <table><thead><tr><th>Description</th><th className="num">Qty</th><th className="num hide-sm">Price</th><th className="num">Amount</th></tr></thead>
+        <tbody>{d.items.map((i, k) => (
+          <tr key={k}><td>{i.description}</td><td className="num">{Number(i.qty)}{i.unit ? ' ' + i.unit : ''}</td><td className="num hide-sm">{fmt$(i.unit_price)}</td><td className="num">{fmt$(i.qty * i.unit_price)}</td></tr>))}
+        </tbody></table>
+      <div className="totals" style={{ marginTop: 10 }}>
+        <div><span>Subtotal</span><span>{fmt$(d.totals.subtotal)}</span></div>
+        {d.totals.tax > 0 && <div><span>Tax ({Number(e.tax_rate_pct)}%)</span><span>{fmt$(d.totals.tax)}</span></div>}
+        <div className="grand"><span>Total</span><span>{fmt$(d.totals.total)}</span></div>
+        {d.deposit > 0 && <div><span>Deposit due at signing ({Number(e.deposit_pct)}%)</span><span>{fmt$(d.deposit)}</span></div>}
+      </div>
+      <h2 style={{ marginTop: 18 }}>Agreement</h2>
+      <div className="agreement">{e.agreement_text}</div>
+    </>
+  );
+}
+
+export function EstimatePage({ token }) {
+  const [s, reload] = useLoad(() => portal('estimate_view', { token }), [token]);
+  const [name, setName] = useState('');
+  const [sig, setSig] = useState('');
+  const [agree, setAgree] = useState(false);
+  const [props, setProps] = useState([{ date: '', window: 'Morning' }, { date: '', window: 'Morning' }, { date: '', window: 'Morning' }]);
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const [declining, setDeclining] = useState(false);
+  const [reason, setReason] = useState('');
+
+  if (s.loading && !s.data) return <Shell title="Your estimate">Loading…</Shell>;
+  if (s.error) return <Shell title="Your estimate"><div className="err">{s.error}</div></Shell>;
+  const d = s.data, e = d.estimate;
+  const today = new Date(); today.setDate(today.getDate() + 1);
+  const minDate = today.toISOString().slice(0, 10);
+
+  const sign = async () => {
+    setErr('');
+    setBusy(true);
+    try {
+      const r = await portal('estimate_sign', { token, signer_name: name, signature_png: sig, agree, proposals: props.filter((p) => p.date), schedule_note: note });
+      if (r.deposit_token) window.location.hash = `/i/${r.deposit_token}`;
+      else reload();
+      window.scrollTo(0, 0);
+    } catch (x) { setErr(x.message); } finally { setBusy(false); }
+  };
+  const decline = async () => {
+    setBusy(true);
+    try { await portal('estimate_decline', { token, reason }); reload(); } catch (x) { setErr(x.message); } finally { setBusy(false); }
+  };
+
+  return (
+    <Shell title={`Estimate #${e.number}`}>
+      {e.status === 'signed' && (
+        <div className="ok noprint"><strong>Thank you! Your estimate is signed.</strong><br />
+          {d.job?.scheduled_start ? <>Your job is scheduled for <strong>{fmtDateTime(d.job.scheduled_start)}</strong>.</> : <>We'll confirm one of your suggested times shortly.</>}
+          {d.deposit_invoice && d.deposit_invoice.status !== 'paid' && <><br /><a href={`#/i/${d.deposit_invoice.token}`}>Pay your deposit →</a></>}
+        </div>)}
+      {e.status === 'declined' && <div className="card soft noprint">You declined this estimate. If you change your mind, give us a call.</div>}
+      {e.expired && <div className="err">This estimate has expired. Please call us for an updated one.</div>}
+      <div className="card"><EstimateDoc d={d} />
+        {d.signature && (
+          <div style={{ marginTop: 18 }}>
+            <label>Signed by</label>
+            <img className="sigimg" src={d.signature.signature_png} alt="Signature" />
+            <div className="small">{d.signature.signer_name} · {fmtDateTime(d.signature.signed_at)}</div>
+            {d.proposals?.length > 0 && <div className="small muted" style={{ marginTop: 6 }}>Times suggested: {d.proposals.map((p) => `${fmtDate(p.proposed_date)} (${p.window_label})`).join(', ')}</div>}
+          </div>)}
+      </div>
+
+      {['sent', 'viewed'].includes(e.status) && !e.expired && (
+        <div className="card noprint">
+          <h2>Approve and schedule</h2>
+          <label>When works for you? Suggest up to 3 days</label>
+          {props.map((p, i) => (
+            <div className="row" key={i}>
+              <input type="date" min={minDate} value={p.date} onChange={(ev) => setProps((x) => x.map((y, j) => (j === i ? { ...y, date: ev.target.value } : y)))} />
+              <select value={p.window} onChange={(ev) => setProps((x) => x.map((y, j) => (j === i ? { ...y, window: ev.target.value } : y)))}>{WINDOWS.map((w) => <option key={w}>{w}</option>)}</select>
+            </div>))}
+          <label>Scheduling notes (optional)</label>
+          <input value={note} onChange={(ev) => setNote(ev.target.value)} placeholder="e.g. Please call before coming, dog in the backyard" />
+          <label className="check" style={{ marginTop: 16 }}><input type="checkbox" checked={agree} onChange={(ev) => setAgree(ev.target.checked)} />I've read and accept this estimate and the agreement above, and I agree to sign electronically.</label>
+          <label>Your full name</label>
+          <input value={name} onChange={(ev) => setName(ev.target.value)} autoComplete="name" />
+          <label>Signature</label>
+          <SignaturePad onChange={setSig} />
+          {err && <div className="err">{err}</div>}
+          <div className="btns">
+            <button className="btn" disabled={busy || !agree || !name || !sig} onClick={sign}>{busy ? 'Signing…' : d.deposit > 0 ? `Sign & continue to deposit (${fmt$(d.deposit)})` : 'Sign & approve'}</button>
+            <button className="btn alt" onClick={() => setDeclining((v) => !v)}>Decline</button>
+          </div>
+          {declining && (<div style={{ marginTop: 12 }}><label>Mind telling us why? (optional)</label><textarea value={reason} onChange={(ev) => setReason(ev.target.value)} />
+            <button className="btn danger" disabled={busy} onClick={decline}>Decline estimate</button></div>)}
+        </div>)}
+      <div className="btns noprint"><button className="btn alt" onClick={() => window.print()}>Print / save as PDF</button></div>
+      <p className="small muted">Questions? Call {d.business.name} at <a href={telHref(d.business.phone)}>{d.business.phone}</a>.</p>
+    </Shell>
+  );
+}
+
+// ================= Invoice page =================
+export function InvoicePage({ token }) {
+  const [s, reload] = useLoad(() => portal('invoice_view', { token }), [token]);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const justPaid = window.location.hash.includes('paid=1');
+  useEffect(() => {
+    if (!justPaid) return;
+    const t = setTimeout(reload, 4000); // give the payment confirmation a moment to arrive
+    return () => clearTimeout(t);
+  }, [justPaid]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (s.loading && !s.data) return <Shell title="Invoice">Loading…</Shell>;
+  if (s.error) return <Shell title="Invoice"><div className="err">{s.error}</div></Shell>;
+  const d = s.data, inv = d.invoice;
+  const pay = async () => {
+    setErr(''); setBusy(true);
+    try { const r = await portal('invoice_checkout', { token }); window.location.href = r.url; } catch (x) { setErr(x.message); setBusy(false); }
+  };
+  return (
+    <Shell title={`Invoice #${inv.number}`}>
+      {justPaid && d.balance > 0 && <div className="ok">Thanks! We're confirming your payment. This page will update in a moment.</div>}
+      {d.balance <= 0 && <div className="ok"><strong>Paid in full. Thank you!</strong></div>}
+      <div className="card">
+        <div className="spread"><h1>{inv.kind === 'deposit' ? 'Deposit invoice' : 'Invoice'} #{inv.number}</h1><span className="badge solid">{d.balance <= 0 ? 'Paid' : 'Due'}</span></div>
+        <div className="grid2">
+          <div><label>Bill to</label>{d.customer?.name}</div>
+          <div><label>Property</label>{d.property?.address}{d.property?.town ? ', ' + d.property.town : ''}</div>
+          <div><label>Date</label>{fmtDate(inv.sent_at)}</div>
+          {inv.due_date && <div><label>Due</label>{fmtDate(inv.due_date)}</div>}
+        </div>
+        <table style={{ marginTop: 14 }}><thead><tr><th>Description</th><th className="num">Qty</th><th className="num">Amount</th></tr></thead>
+          <tbody>{d.items.map((i, k) => <tr key={k}><td>{i.description}</td><td className="num">{Number(i.qty)}</td><td className="num">{fmt$(i.qty * i.unit_price)}</td></tr>)}</tbody></table>
+        <div className="totals" style={{ marginTop: 10 }}>
+          <div><span>Subtotal</span><span>{fmt$(d.totals.subtotal)}</span></div>
+          {d.totals.tax > 0 && <div><span>Tax</span><span>{fmt$(d.totals.tax)}</span></div>}
+          <div><span>Total</span><span>{fmt$(d.totals.total)}</span></div>
+          {d.paid > 0 && <div><span>Paid</span><span>−{fmt$(d.paid)}</span></div>}
+          <div className="grand"><span>Balance due</span><span>{fmt$(d.balance)}</span></div>
+        </div>
+        {inv.notes && <p className="small muted">{inv.notes}</p>}
+      </div>
+      {d.balance > 0 && (
+        <div className="card noprint">
+          {d.card_enabled && <button className="btn" style={{ width: '100%' }} disabled={busy} onClick={pay}>{busy ? 'Opening secure checkout…' : `Pay ${fmt$(d.balance)} by card`}</button>}
+          {d.card_enabled && <p className="small muted" style={{ textAlign: 'center' }}>Secure checkout by Stripe. Your card details never touch our system.</p>}
+          {d.payment_instructions && <p style={{ whiteSpace: 'pre-wrap' }}>{d.card_enabled ? 'Other ways to pay: ' : ''}{d.payment_instructions}</p>}
+          {err && <div className="err">{err}</div>}
+        </div>)}
+      <div className="btns noprint"><button className="btn alt" onClick={() => window.print()}>Print / save as PDF</button></div>
+      <p className="small muted">Questions? Call <a href={telHref(d.business.phone)}>{d.business.phone}</a>.</p>
+    </Shell>
+  );
+}
+
+// ================= Work order page (sub) =================
+export function WorkOrderPage({ token }) {
+  const [s, reload] = useLoad(() => portal('job_view', { token }), [token]);
+  const [notes, setNotes] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  if (s.loading && !s.data) return <Shell title="Work order">Loading…</Shell>;
+  if (s.error) return <Shell title="Work order"><div className="err">{s.error}</div></Shell>;
+  const d = s.data, j = d.job, p = d.property || {};
+  const update = async (status) => {
+    if (status === 'completed' && !window.confirm('Mark this job complete?')) return;
+    setErr(''); setBusy(true);
+    try { await portal('job_update', { token, status, notes }); setNotes(''); reload(); } catch (x) { setErr(x.message); } finally { setBusy(false); }
+  };
+  const addr = `${p.address || ''}${p.town ? ', ' + p.town : ''}`;
+  return (
+    <Shell title={`Work order · Job #${d.request_number}`}>
+      <div className="spread"><h1>Work order: Job #{d.request_number}</h1><span className="badge solid">{j.status.replace('_', ' ')}</span></div>
+      <div className="card">
+        <div className="grid2">
+          <div><label>Scheduled</label><strong>{fmtDateTime(j.scheduled_start) || 'TBD'}</strong>{j.scheduled_end ? <div className="small muted">until {fmtDateTime(j.scheduled_end)}</div> : null}</div>
+          <div><label>Assigned to</label>{d.sub?.name || '—'}</div>
+          <div><label>Customer</label>{d.customer?.name}<br /><a href={telHref(d.customer?.phone)}>{d.customer?.phone}</a></div>
+          <div><label>Address</label><a href={mapHref(addr)} target="_blank" rel="noreferrer">{addr}</a></div>
+        </div>
+        {p.access_notes && <><label>Access notes</label><div style={{ whiteSpace: 'pre-wrap' }}>{p.access_notes}</div></>}
+        {j.instructions && <><label>Instructions from the office</label><div style={{ whiteSpace: 'pre-wrap' }}>{j.instructions}</div></>}
+      </div>
+      <div className="card">
+        <h2>Scope of work</h2>
+        {d.scope_text && <p style={{ whiteSpace: 'pre-wrap' }}>{d.scope_text}</p>}
+        {d.scope?.length ? (<table><tbody>{d.scope.map((i, k) => <tr key={k}><td>{i.description}</td><td className="num">{Number(i.qty)}{i.unit ? ' ' + i.unit : ''}</td></tr>)}</tbody></table>) : <p style={{ whiteSpace: 'pre-wrap' }}>{d.description}</p>}
+        <p className="small muted">Do only the work listed. Any change must be approved by the office first.</p>
+      </div>
+      <div className="card">
+        <h2>Home profile (fill in while on site)</h2>
+        <table><tbody>
+          {[['Home type / stories', p.home_type], ['Year built', p.year_built], ['Water heater', p.water_heater], ['HVAC / filter size', [p.hvac, p.filter_size].filter(Boolean).join(' / ')], ['Roof age', p.roof_age], ['Water / sewer', p.water_sewer], ['Shutoffs & panel', p.shutoffs]].map(([k, v]) => <tr key={k}><th style={{ width: '40%' }}>{k}</th><td>{v || ''}</td></tr>)}
+        </tbody></table>
+        <p className="small muted">Add anything missing to your completion notes below.</p>
+      </div>
+      {j.status !== 'completed' ? (
+        <div className="card noprint">
+          <label>Notes (work done, materials used, home profile details, anything the office should know)</label>
+          <textarea value={notes} onChange={(e) => setNotes(e.target.value)} />
+          {err && <div className="err">{err}</div>}
+          <div className="btns">
+            {j.status === 'scheduled' && <button className="btn alt" disabled={busy} onClick={() => update('in_progress')}>Start job</button>}
+            <button className="btn" disabled={busy} onClick={() => update('completed')}>Mark complete</button>
+          </div>
+        </div>) : <div className="ok">Marked complete. Thanks!{j.completion_notes ? <><br /><span className="small">{j.completion_notes}</span></> : null}</div>}
+      <div className="btns noprint"><button className="btn alt" onClick={() => window.print()}>Print</button></div>
+    </Shell>
+  );
+}
