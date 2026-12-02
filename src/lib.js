@@ -6,7 +6,7 @@ export const SUPABASE_URL = 'https://egjkkbgirefvpqealihs.supabase.co';
 export const SUPABASE_KEY = 'sb_publishable_s3D6IfxRNMev7gagnerrqg_AxVNYpZw';
 
 export const sb = createClient(SUPABASE_URL, SUPABASE_KEY, {
-  auth: { flowType: 'pkce', detectSessionInUrl: true, persistSession: true },
+  auth: { flowType: 'implicit', detectSessionInUrl: true, persistSession: true },
 });
 
 // Calls to the public portal (sub / customer / invoice / work order pages).

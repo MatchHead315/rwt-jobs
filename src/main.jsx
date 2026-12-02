@@ -8,6 +8,7 @@ import { Login, Dashboard, RequestDetail, Subs, Settings, NewRequest } from './o
 function useHash() {
   const get = () => {
     const h = window.location.hash.replace(/^#/, '');
+    if (h.includes('access_token') || h.includes('error_description')) return '/';
     return h.startsWith('/') ? h : '/';
   };
   const [h, setH] = useState(get());
@@ -25,6 +26,8 @@ function OwnerGate({ children }) {
     let alive = true;
     const check = async (session) => {
       if (!session) return alive && setState({ loading: false, session: null, admin: false });
+      // clean the sign-in tokens out of the address bar
+      if (window.location.hash.includes('access_token')) window.history.replaceState(null, '', window.location.pathname + '#/');
       const { data } = await sb.rpc('is_admin');
       if (alive) setState({ loading: false, session, admin: !!data });
     };

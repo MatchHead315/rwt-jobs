@@ -64,7 +64,7 @@ export function Login() {
       <div className="bar"><div className="brand">Running With Tools<small>Office sign in</small></div></div>
       <div className="wrap narrow">
         <h1>Sign in</h1>
-        {sent ? <div className="ok">Check your email for a sign-in link. Open it on <strong>this same device and browser</strong>.</div> : (
+        {sent ? <div className="ok">Check your email for a sign-in link and tap it. It works on any device.</div> : (
           <form onSubmit={go}>
             <label>Email</label>
             <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
