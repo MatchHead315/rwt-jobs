@@ -141,6 +141,7 @@ faq = (h2("Questions, answered")
        + buttons(button("Read our Google reviews", GOOGLE)))
 faq = group("#ffffff", "#000000", faq, width="760px")
 
-sections = "\n\n".join([how, smart, realtor, faq])
-open("/home/claude/repo/public/wp/home-sections.html", "w").write(sections)
-print(len(sections))
+if __name__ == "__main__":
+    sections = "\n\n".join([how, smart, realtor, faq])
+    open("/home/claude/repo/public/wp/home-sections.html", "w").write(sections)
+    print(len(sections))
