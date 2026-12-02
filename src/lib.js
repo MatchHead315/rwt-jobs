@@ -49,3 +49,10 @@ export const STATUS_LABEL = {
   scheduled: 'Scheduled', in_progress: 'In progress', completed: 'Completed', invoiced: 'Invoiced', paid: 'Paid',
   closed: 'Closed', cancelled: 'Cancelled',
 };
+
+// What customers see. Never mentions subs, costs or markup.
+export const CUSTOMER_STAGE = {
+  received: 'Received', preparing: 'Preparing your estimate', visit: 'Estimate visit', estimate_ready: 'Estimate ready',
+  approved: 'Approved', scheduled: 'Scheduled', in_progress: 'In progress', complete: 'Complete', paid: 'Paid', cancelled: 'Cancelled',
+};
+export const fmtVisit = (date, win) => (date ? `${fmtDate(date)}${win ? ', ' + win : ''}` : '');

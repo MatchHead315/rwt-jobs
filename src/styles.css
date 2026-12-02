@@ -77,3 +77,13 @@ td.num, th.num { text-align: right; white-space: nowrap; }
 .ac-list li.on, .ac-list li:hover { background: #f2f2f2; }
 .ac-list li.ac-foot { cursor: default; font-size: .7rem; color: #888; text-align: right; padding: 4px 8px; }
 .ac-list li.ac-foot:hover { background: #fff; }
+
+.track { margin: 22px 0 10px; }
+.tstep { display: flex; gap: 12px; align-items: flex-start; padding-bottom: 18px; position: relative; }
+.tstep:not(:last-child)::before { content: ''; position: absolute; left: 15px; top: 32px; bottom: 0; width: 2px; background: var(--line); }
+.tstep.done:not(:last-child)::before { background: #000; }
+.tdot { flex: 0 0 32px; height: 32px; border: 2px solid var(--line); color: #999; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: .85rem; background: #fff; }
+.tstep.done .tdot { background: #000; border-color: #000; color: #fff; }
+.tstep.now .tdot { border-color: #000; color: #000; box-shadow: 0 0 0 4px #e6e6e6; }
+.tlabel { font-weight: 700; padding-top: 5px; }
+.tstep.todo .tlabel { color: #999; font-weight: 400; }

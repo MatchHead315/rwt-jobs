@@ -2,7 +2,7 @@
 // functions, so a signed-in person only ever sees their own homes, and never
 // owner costs or markup.
 import React, { useEffect, useMemo, useState } from 'react';
-import { sb, appBase, fmt$, fmtDate, fmtDateTime, STATUS_LABEL, telHref } from './lib.js';
+import { sb, appBase, fmt$, fmtDate, fmtDateTime, CUSTOMER_STAGE, telHref } from './lib.js';
 import { AddressInput } from './address.jsx';
 
 const BIZ_PHONE = '(314) 941-4573';
@@ -190,17 +190,18 @@ function needsAction(r) {
   return out;
 }
 const upcomingJobs = (reqs) => reqs.flatMap((r) => (r.jobs || []).filter((j) => j.scheduled_start && !j.completed_at && new Date(j.scheduled_start) > new Date(Date.now() - 864e5)).map((j) => ({ ...j, req: r })));
-const isDone = (r) => ['completed', 'invoiced', 'paid', 'closed'].includes(r.status);
+const isDone = (r) => ['complete', 'paid'].includes(r.status);
 
 function RequestCard({ r, role }) {
   const actions = needsAction(r);
   return (
     <div className="card">
-      <div className="spread"><strong>Job #{r.number}{(r.work_types || []).length ? ' · ' + r.work_types.join(', ') : ''}</strong><span className="badge">{STATUS_LABEL[r.status] || r.status}</span></div>
+      <div className="spread"><strong>Job #{r.number}{(r.work_types || []).length ? ' · ' + r.work_types.join(', ') : ''}</strong><span className="badge">{CUSTOMER_STAGE[r.status] || r.status}</span></div>
       <div className="small muted">Requested {fmtDate(r.created_at)}</div>
       <p style={{ whiteSpace: 'pre-wrap', margin: '8px 0' }}>{(r.description || '').slice(0, 400)}</p>
       {(r.jobs || []).map((j, k) => <div key={k} className="small">{j.completed_at ? `Completed ${fmtDate(j.completed_at)}` : `Scheduled ${fmtDateTime(j.scheduled_start)}`}{j.completion_notes ? ` — ${j.completion_notes}` : ''}</div>)}
       <div className="btns">
+        {r.track_token && <a className="btn sm alt" href={`#/track/${r.track_token}`}>Track this job</a>}
         {(r.estimates || []).map((e) => <a key={'e' + e.number} className={'btn sm' + (['sent', 'viewed'].includes(e.status) ? '' : ' alt')} href={`#/e/${e.token}`}>{['sent', 'viewed'].includes(e.status) ? (role === 'realtor' ? 'View estimate (client signs)' : 'Review & sign estimate') : `Estimate #${e.number} (${e.status})`}</a>)}
         {(r.invoices || []).map((v) => <a key={'i' + v.number} className={'btn sm' + (actions.some((a) => a.href.endsWith(v.token)) ? '' : ' alt')} href={`#/i/${v.token}`}>{v.status === 'paid' ? `Receipt #${v.number}` : `Invoice #${v.number} · ${fmt$(v.total)}`}</a>)}
       </div>
@@ -238,7 +239,7 @@ function Overview({ ov }) {
         return (
           <a key={h.id} className="card" href={`#/portal/home/${h.id}`} style={{ display: 'block', textDecoration: 'none' }}>
             <div className="spread"><h2 style={{ margin: 0 }}>{h.nickname ? `${h.nickname} · ` : ''}{h.address}{h.town ? ', ' + h.town : ''}</h2><span className="btn sm alt">Open</span></div>
-            {landlord && <div className="small">Tenant: {h.tenant_name || '—'} · {reqs.filter((r) => r.status === 'new').length} new report{reqs.filter((r) => r.status === 'new').length === 1 ? '' : 's'}</div>}
+            {landlord && <div className="small">Tenant: {h.tenant_name || '—'} · {reqs.filter((r) => r.status === 'received').length} new report{reqs.filter((r) => r.status === 'received').length === 1 ? '' : 's'}</div>}
             {realtor && <div className="small">Client: {h.client_name || '—'}{h.client_side ? ` (${h.client_side})` : ''}{h.closing_date ? ` · Closing ${fmtDate(h.closing_date)}` : ''}{h.repair_deadline ? ` · Repairs due ${fmtDate(h.repair_deadline)}` : ''}</div>}
             <div className="small muted">{open} open job{open === 1 ? '' : 's'} · {reqs.filter(isDone).length} completed{realtor ? ` · ${(h.inspections || []).length} inspection upload${(h.inspections || []).length === 1 ? '' : 's'}` : ''}</div>
           </a>);

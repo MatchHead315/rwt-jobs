@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  sb, link, appBase, fmt$, fmtDate, fmtDateTime, telHref, smsHref, mailHref, mapHref, round2, lineTotal, totalsFor, STATUS_LABEL,
+  sb, link, appBase, fmt$, fmtDate, fmtDateTime, telHref, smsHref, mailHref, mapHref, round2, lineTotal, totalsFor, STATUS_LABEL, CUSTOMER_STAGE, fmtVisit,
 } from './lib.js';
 import { AddressInput } from './address.jsx';
 import { suggestParts, partsSearchUrl } from './parts.js';
@@ -314,6 +314,7 @@ export function RequestDetail({ id }) {
           <div><label>Urgency</label>{/emergency/i.test(req.urgency || '') ? <span className="badge urgent">{req.urgency}</span> : req.urgency || '—'}</div>
         </div>
         <label>Description</label><div style={{ whiteSpace: 'pre-wrap' }}>{req.description}</div>
+        <TrackerBox req={req} c={c} settings={settings} />
         <InternalNotes req={req} reload={load} />
       </div>
       <HomeProfile property={p} reload={load} />
@@ -327,6 +328,21 @@ export function RequestDetail({ id }) {
       </div>
     </Page>
   );
+}
+
+function TrackerBox({ req, c, settings }) {
+  const [open, setOpen] = useState(false);
+  if (!req.track_token) return null;
+  const url = link(`/track/${req.track_token}`);
+  const visiting = ['new', 'assigned', 'priced'].includes(req.status) && (req.assignments || []).some((x) => ['requested', 'customer_choosing', 'confirmed'].includes(x.visit_status) && !['declined', 'withdrawn'].includes(x.status));
+  const stage = visiting ? 'visit' : { new: 'received', assigned: 'preparing', priced: 'preparing', estimate_sent: 'estimate_ready', approved: 'approved', scheduled: 'scheduled', in_progress: 'in_progress', completed: 'complete', invoiced: 'complete', paid: 'paid', closed: 'paid', cancelled: 'cancelled' }[req.status];
+  const text = `Hi ${first(c.name)}, it's ${settings.business_name}. You can follow your job #${req.number} here anytime: ${url}`;
+  return (<>
+    <label>Customer job tracker</label>
+    <div className="small">They see: <strong>{CUSTOMER_STAGE[stage]}</strong>
+      {' '}<button className="link small" onClick={() => setOpen(!open)}>{open ? 'hide link' : 'send tracker link'}</button></div>
+    {open && <SendBox url={url} phone={c.phone} email={c.email} smsText={text} subject={`Your job #${req.number} with ${settings.business_name}`} />}
+  </>);
 }
 
 function InternalNotes({ req, reload }) {
@@ -441,6 +457,7 @@ function SubsSection({ req, subs, settings, reload }) {
               {a.sub_notes && <div className="small" style={{ whiteSpace: 'pre-wrap' }}>Notes: {a.sub_notes}</div>}
             </>)}
             {a.status === 'declined' && a.sub_notes && <div className="small muted">Reason: {a.sub_notes}</div>}
+            <VisitBox a={a} req={req} settings={settings} reload={reload} />
             {['sent', 'viewed'].includes(a.status) && <SendBox url={url} phone={s.phone} email={s.email} smsText={text} subject={`Job #${req.number} for pricing`} />}
             {a.status !== 'withdrawn' && <div className="btns"><button className="btn sm alt" onClick={async () => { if (window.confirm('Withdraw this job from the sub? Their link will stop working.')) { await sb.from('assignments').update({ status: 'withdrawn' }).eq('id', a.id); reload(); } }}>Withdraw</button></div>}
           </div>);
@@ -454,6 +471,43 @@ function SubsSection({ req, subs, settings, reload }) {
           <div className="btns"><button className="btn sm" disabled={!subId || busy} onClick={assign}>Create sub link</button></div>
         </div>) : <p className="muted">Add your subs on the <a href="#/subs">Subs page</a> first.</p>}
       <p className="small muted">Or skip this and write the estimate yourself below.</p>
+    </div>
+  );
+}
+
+// ----- estimate visit (sub wants to see the job before pricing) -----
+function VisitBox({ a, req, settings, reload }) {
+  if (!a.visit_status || ['cancelled', 'done'].includes(a.visit_status) || ['declined', 'withdrawn'].includes(a.status)) return null;
+  const c = req.customers, s = a.subcontractors;
+  const opts = Array.isArray(a.visit_options) ? a.visit_options : [];
+  const trackUrl = req.track_token ? link(`/track/${req.track_token}`) : '';
+  const confirm = async (o) => {
+    await sb.from('assignments').update({ visit_status: 'confirmed', visit_date: o.date, visit_window: o.window, visit_confirmed_at: new Date().toISOString() }).eq('id', a.id);
+    await logActivity(req.id, 'Estimate visit confirmed', `${o.date} ${o.window} · ${s.name}`); reload();
+  };
+  const set = async (patch, ev) => { await sb.from('assignments').update(patch).eq('id', a.id); await logActivity(req.id, ev, s.name); reload(); };
+  return (
+    <div className="card soft" style={{ marginTop: 8 }}>
+      <strong>Estimate visit</strong>
+      {a.visit_status === 'requested' && (<>
+        <div className="small">{s.name} wants to see the job before pricing. Their open times:{a.visit_note ? ` (${a.visit_note})` : ''}</div>
+        <div className="btns">{opts.map((o, k) => <button key={k} className="btn sm" onClick={() => confirm(o)}>Confirm {fmtVisit(o.date, o.window)}</button>)}</div>
+        <div className="btns"><button className="btn sm alt" onClick={() => set({ visit_status: 'customer_choosing' }, 'Visit times sent to customer')}>Let the customer pick (on their tracker)</button></div>
+      </>)}
+      {a.visit_status === 'customer_choosing' && (<>
+        <div className="small">Waiting for {first(c.name)} to pick one of: {opts.map((o) => fmtVisit(o.date, o.window)).join(' · ')}</div>
+        {trackUrl && <div className="btns"><a className="btn sm" href={smsHref(c.phone, `Hi ${first(c.name)}, it's ${settings.business_name}. Please pick a time for your free estimate visit here: ${trackUrl}`)}>Text {first(c.name)} the tracker</a></div>}
+        <div className="btns">{opts.map((o, k) => <button key={k} className="btn sm alt" onClick={() => confirm(o)}>They called: {fmtVisit(o.date, o.window)}</button>)}</div>
+      </>)}
+      {a.visit_status === 'confirmed' && (<>
+        <div><strong>{fmtVisit(a.visit_date, a.visit_window)}</strong> · {s.name}</div>
+        <div className="btns">
+          {s.phone && <a className="btn sm" href={smsHref(s.phone, `Hi ${first(s.name)}, estimate visit for job #${req.number} is confirmed: ${fmtVisit(a.visit_date, a.visit_window)} at ${req.properties?.address || ''}${req.properties?.town ? ', ' + req.properties.town : ''}. Price it on the same link afterwards: ${link('/s/' + a.token)}`)}>Text {first(s.name)}</a>}
+          {c.phone && <a className="btn sm alt" href={smsHref(c.phone, `Hi ${first(c.name)}, it's ${settings.business_name}. Your free estimate visit is set for ${fmtVisit(a.visit_date, a.visit_window)}.${trackUrl ? ' Track your job: ' + trackUrl : ''}`)}>Text {first(c.name)}</a>}
+          <button className="btn sm alt" onClick={() => set({ visit_status: 'done' }, 'Estimate visit done')}>Mark visit done</button>
+          <button className="btn sm alt" onClick={() => set({ visit_status: 'requested', visit_date: null, visit_window: null }, 'Estimate visit reopened')}>Change time</button>
+        </div>
+      </>)}
     </div>
   );
 }

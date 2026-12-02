@@ -1,6 +1,6 @@
 import { suggestParts, homeEquipment, partsSearchUrl } from './parts.js';
 import React, { useEffect, useRef, useState } from 'react';
-import { portal, fmt$, fmtDate, fmtDateTime, telHref, mapHref, round2 } from './lib.js';
+import { portal, fmt$, fmtDate, fmtDateTime, telHref, mapHref, round2, CUSTOMER_STAGE, fmtVisit } from './lib.js';
 import { AddressInput } from './address.jsx';
 
 const BIZ = 'Running With Tools Handyman';
@@ -65,7 +65,7 @@ export function QuoteForm() {
     setBusy(true);
     try {
       const r = await portal('intake', { ...f, returning: f.returning.startsWith('Yes') });
-      setDone(r.number || true);
+      setDone({ number: r.number, track: r.track });
       window.scrollTo(0, 0);
     } catch (e2) { setErr(e2.message); } finally { setBusy(false); }
   };
@@ -74,6 +74,9 @@ export function QuoteForm() {
     <Shell title="Request a quote">
       <h1>Thanks, we got your request!</h1>
       <p>We'll reach out soon to talk through the job and set up your free estimate.</p>
+      {done.track && <div className="card" style={{ borderColor: '#000', borderWidth: 2 }}><strong>Track your job{done.number ? ` #${done.number}` : ''}</strong>
+        <p className="small" style={{ margin: '4px 0 10px' }}>See where your request is, pick an estimate visit time, sign your estimate and pay — all from one link. Bookmark it or save it in your notes.</p>
+        <a className="btn" href={`#/track/${done.track}`}>Open my job tracker</a></div>}
       <div className="card soft"><strong>Have photos of the problem?</strong><br />Text them to <a href={`sms:+13149414573`}>{BIZ_PHONE}</a> with your name. They help us quote accurately.</div>
     </Shell>
   );
@@ -181,6 +184,7 @@ export function SubPage({ token }) {
         {r.access_notes && (<><label>Access notes</label><div style={{ whiteSpace: 'pre-wrap' }}>{r.access_notes}</div></>)}
       </div>
 
+      <SubVisitCard token={token} d={d} reload={reload} />
       <div className="card">
         <h2>Your price</h2>
         <p className="small muted">List labor and materials. This is what you'd charge us.</p>
@@ -212,6 +216,119 @@ export function SubPage({ token }) {
         </div>
       </div>
       <p className="small muted">Questions? Call the office at <a href={telHref(d.business?.phone)}>{d.business?.phone}</a>.</p>
+    </Shell>
+  );
+}
+
+const VISIT_WINDOWS = ['Morning (8–12)', 'Afternoon (12–4)', 'Evening (4–8)', 'Any time'];
+function SubVisitCard({ token, d, reload }) {
+  const v = d.visit || {};
+  const [open, setOpen] = useState(false);
+  const [opts, setOpts] = useState([{ date: '', window: 'Afternoon (12–4)' }, { date: '', window: 'Afternoon (12–4)' }, { date: '', window: 'Afternoon (12–4)' }]);
+  const [note, setNote] = useState('');
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const today = new Date().toISOString().slice(0, 10);
+  if (['priced', 'declined', 'withdrawn'].includes(d.status) && !v.status) return null;
+  if (v.status === 'confirmed') return <div className="card soft"><strong>Estimate visit confirmed:</strong> {fmtVisit(v.date, v.window)}. After the visit, enter your price below.</div>;
+  if (v.status === 'requested' || v.status === 'customer_choosing') return <div className="card soft"><strong>Visit requested.</strong> The office is confirming one of your times with the customer: {(v.options || []).map((o) => fmtVisit(o.date, o.window)).join(' · ')}. You'll get a text when it's set.</div>;
+  if (v.status === 'done') return null;
+  const send = async () => {
+    setErr(''); setBusy(true);
+    try { await portal('sub_visit', { token, options: opts.filter((o) => o.date), note }); reload(); }
+    catch (x) { setErr(x.message); }
+    setBusy(false);
+  };
+  return (
+    <div className="card">
+      {!open ? (<div className="spread"><span>Need to see it before you can price it?</span><button className="btn sm alt" onClick={() => setOpen(true)}>Request an estimate visit</button></div>) : (<>
+        <h2>Request an estimate visit</h2>
+        <p className="small muted">Pick up to 3 times that work for you. The office confirms one with the customer.</p>
+        {opts.map((o, i) => (
+          <div key={i} className="row" style={{ marginBottom: 6 }}>
+            <div><input type="date" min={today} value={o.date} onChange={(e) => setOpts(opts.map((x, j) => (j === i ? { ...x, date: e.target.value } : x)))} /></div>
+            <div><select value={o.window} onChange={(e) => setOpts(opts.map((x, j) => (j === i ? { ...x, window: e.target.value } : x)))}>{VISIT_WINDOWS.map((w) => <option key={w}>{w}</option>)}</select></div>
+          </div>))}
+        <label>Note (optional)</label><input value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. need attic access, about 20 minutes" />
+        {err && <div className="err">{err}</div>}
+        <div className="btns"><button className="btn" disabled={busy || !opts.some((o) => o.date)} onClick={send}>Send visit times</button><button className="btn alt" onClick={() => setOpen(false)}>Cancel</button></div>
+      </>)}
+    </div>
+  );
+}
+
+// ================= Customer job tracker =================
+const TRACK_STEPS = [
+  ['received', 'Request received'], ['preparing', 'Preparing your estimate'], ['estimate_ready', 'Estimate ready'],
+  ['approved', 'Approved'], ['scheduled', 'Scheduled'], ['complete', 'Work complete'], ['paid', 'Paid'],
+];
+const STEP_INDEX = { received: 0, preparing: 1, visit: 1, estimate_ready: 2, approved: 3, scheduled: 4, in_progress: 4, complete: 5, paid: 6 };
+
+export function TrackPage({ token }) {
+  const [s, reload] = useLoad(() => portal('track_view', { token }), [token]);
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  if (s.loading && !s.data) return <Shell title="Job tracker">Loading…</Shell>;
+  if (s.error) return <Shell title="Job tracker"><div className="err">{s.error}</div></Shell>;
+  const d = s.data, r = d.request;
+  const cur = d.stage === 'cancelled' ? -1 : (STEP_INDEX[d.stage] ?? 0);
+  const unpaid = (d.invoices || []).filter((v) => Number(v.paid || 0) < Number(v.total || 0) && v.status !== 'paid');
+  const pick = async (i) => {
+    setErr(''); setBusy(true);
+    try { await portal('track_pick_visit', { token, index: i }); reload(); } catch (x) { setErr(x.message); }
+    setBusy(false);
+  };
+  const detail = (key) => {
+    if (key === 'received') return `${fmtDate(r.created_at)}`;
+    if (key === 'preparing') {
+      if (d.visit?.status === 'confirmed') return `Free estimate visit: ${fmtVisit(d.visit.date, d.visit.window)}`;
+      if (d.visit?.status === 'choose') return 'Pick a time for your free estimate visit below';
+      if (d.visit?.status === 'pending') return 'Setting up a quick visit to see the job';
+      return 'We’re pricing your job';
+    }
+    if (key === 'estimate_ready' && d.estimate) return r.tenant ? 'Sent to your landlord for approval' : `Estimate #${d.estimate.number}${d.estimate.total ? ' · ' + fmt$(d.estimate.total) : ''}`;
+    if (key === 'scheduled' && d.job?.scheduled_start) return `${fmtDateTime(d.job.scheduled_start)}${d.stage === 'in_progress' ? ' · in progress now' : ''}`;
+    if (key === 'complete' && d.job?.completed_at) return fmtDate(d.job.completed_at);
+    return '';
+  };
+  return (
+    <Shell title={`Job #${r.number} tracker`}>
+      <h1>{r.first_name ? `Hi ${r.first_name}, here's` : "Here's"} where your job stands</h1>
+      <div className="small muted">Job #{r.number} · {r.address}{r.town ? ', ' + r.town : ''}{(r.work_types || []).length ? ' · ' + r.work_types.join(', ') : ''}</div>
+      {d.stage === 'cancelled' && <div className="err">This job was cancelled. Questions? Call <a href={telHref(d.business.phone)}>{d.business.phone}</a>.</div>}
+
+      {d.visit?.status === 'choose' && (
+        <div className="card" style={{ borderColor: '#000', borderWidth: 2, marginTop: 14 }}>
+          <h2>Pick a time for your free estimate visit</h2>
+          <p className="small">Someone will stop by to look at the job so we can price it accurately. Usually 15–30 minutes.</p>
+          <div className="btns">{(d.visit.options || []).map((o, i) => <button key={i} className="btn" disabled={busy} onClick={() => pick(i)}>{fmtVisit(o.date, o.window)}</button>)}</div>
+          <p className="small muted">None of these work? Call or text <a href={telHref(d.business.phone)}>{d.business.phone}</a>.</p>
+          {err && <div className="err">{err}</div>}
+        </div>)}
+      {!r.tenant && d.estimate?.token && ['sent', 'viewed'].includes(d.estimate.status) && (
+        <div className="card" style={{ borderColor: '#000', borderWidth: 2, marginTop: 14 }}>
+          <h2>Your estimate is ready</h2>
+          <p className="small">Review it, sign from your phone and suggest days that work for you.</p>
+          <a className="btn" href={`#/e/${d.estimate.token}`}>Review &amp; sign estimate</a>
+        </div>)}
+      {unpaid.map((v) => (
+        <div key={v.number} className="card" style={{ borderColor: '#000', borderWidth: 2, marginTop: 14 }}>
+          <div className="spread"><strong>{v.kind === 'deposit' ? 'Deposit' : 'Invoice'} #{v.number} · {fmt$(Number(v.total) - Number(v.paid || 0))} due</strong><a className="btn sm" href={`#/i/${v.token}`}>View &amp; pay</a></div>
+        </div>))}
+
+      <div className="track">
+        {TRACK_STEPS.map(([key, label], i) => {
+          const state = cur < 0 ? 'todo' : i < cur ? 'done' : i === cur ? 'now' : 'todo';
+          const sub = detail(key);
+          return (
+            <div key={key} className={'tstep ' + state}>
+              <div className="tdot">{state === 'done' ? '✓' : i + 1}</div>
+              <div><div className="tlabel">{key === 'preparing' && d.stage === 'visit' ? 'Estimate visit' : label}</div>{(state !== 'todo' || (key === 'preparing' && d.visit)) && sub ? <div className="small muted">{sub}</div> : null}</div>
+            </div>);
+        })}
+      </div>
+      {d.stage === 'complete' && !unpaid.length && <div className="ok">All done — thanks for choosing {d.business.name}!</div>}
+      <p className="small muted" style={{ marginTop: 20 }}>Questions? Call or text <a href={telHref(d.business.phone)}>{d.business.phone}</a> and mention job #{r.number}.</p>
     </Shell>
   );
 }
@@ -495,14 +612,15 @@ export function TenantPage({ token }) {
   const d = s.data;
   const send = async (e) => {
     e.preventDefault(); setErr(''); setBusy(true);
-    try { const r = await portal('tenant_submit', { token, ...f }); setDone(r.number || true); }
+    try { const r = await portal('tenant_submit', { token, ...f }); setDone({ number: r.number, track: r.track }); }
     catch (x) { setErr(x.message); }
     setBusy(false);
   };
   if (done) return (
     <Shell title="Report a problem">
       <h1>Got it, thanks{f.name ? `, ${f.name.split(' ')[0]}` : ''}.</h1>
-      <div className="ok">Your report{typeof done === 'number' ? ` (#${done})` : ''} is in. We'll check with your landlord and reach out to schedule.</div>
+      <div className="ok">Your report{done.number ? ` (#${done.number})` : ''} is in. We'll check with your landlord and reach out to schedule.</div>
+      {done.track && <p><a className="btn" href={`#/track/${done.track}`}>Track this repair</a></p>}
       <p>For an emergency — active leak, no heat in freezing weather, sparking or burning smell — call us now at <a href={telHref(d.business.phone)}>{d.business.phone}</a>. If there's fire or a gas smell, leave and call 911.</p>
     </Shell>);
   return (

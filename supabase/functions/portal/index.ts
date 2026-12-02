@@ -116,14 +116,14 @@ async function intake(b: Record<string, unknown>) {
     customer_id: customerId, property_id: propertyId, work_types: workTypes, description,
     urgency: str(b.urgency, 80) || null, returning_customer: b.returning === true || b.returning === "true",
     internal_notes: str(b.notes, 2000) || null, source: "app form",
-  }).select("id, number").single();
+  }).select("id, number, track_token").single();
   if (rErr) return fail("Could not save your request. Please call us.", 500);
   await log(r.id, "customer", "Request submitted", `${name} · ${address}`);
 
   const s = await settings();
   await emailOwner(`New request #${r.number}: ${name} (${str(b.town, 80) || "no town"})`,
     `${name}\n${phone}${email ? "\n" + email : ""}\n${address}${b.town ? ", " + str(b.town) : ""}\n\nWork: ${workTypes.join(", ")}\nUrgency: ${str(b.urgency)}\n\n${description}\n\nNotes: ${str(b.notes)}\n\nOpen: ${appLink(s, `/request/${r.id}`)}`);
-  return json({ ok: true, number: r.number });
+  return json({ ok: true, number: r.number, track: r.track_token });
 }
 
 async function getAssignment(token: string) {
@@ -144,6 +144,7 @@ async function subView(token: string) {
   return json({
     business: { name: s.business_name, phone: s.business_phone },
     sub: a.subcontractors, status: a.status, message: a.message, notes: a.sub_notes, days: a.sub_days_estimate,
+    visit: { status: a.visit_status, options: a.visit_options ?? [], date: a.visit_date, window: a.visit_window, note: a.visit_note },
     request: {
       number: r.number, work_types: r.work_types, description: r.description, urgency: r.urgency,
       customer_first_name: (r.customers?.name || "").split(" ")[0],
@@ -419,12 +420,84 @@ async function tenantSubmit(token: string, b: Record<string, unknown>) {
     work_types: ["Tenant report"], urgency, source: "tenant report", returning_customer: true,
     description: `${where ? where + ": " : ""}${description}`,
     internal_notes: `Reported by tenant ${name}, ${phone}${str(b.email, 200) ? ", " + str(b.email, 200) : ""}.${access ? " Access: " + access : ""} Confirm with the landlord before starting paid work.`,
-  }).select("id, number").single();
+  }).select("id, number, track_token").single();
   if (error) return fail("Could not save the report. Please call us.", 500);
   await log(r.id, "tenant", "Tenant reported a problem", `${name} · ${p.address}`);
   const s = await settings();
   await emailOwner(`Tenant report #${r.number}: ${p.address}`, `${name} (${phone}) reported:\n${where ? where + ": " : ""}${description}\nUrgency: ${urgency}\nAccess: ${access}\n\nOpen: ${appLink(s, `/request/${r.id}`)}`);
-  return json({ ok: true, number: r.number });
+  return json({ ok: true, number: r.number, track: r.track_token });
+}
+
+// ---------- sub asks for an estimate visit before pricing ----------
+const WINDOWS = ["Morning (8–12)", "Afternoon (12–4)", "Evening (4–8)", "Any time"];
+async function subVisit(token: string, b: Record<string, unknown>) {
+  const a = await getAssignment(token);
+  if (!a || ["withdrawn", "declined"].includes(a.status)) return fail("This link is no longer active.", 404);
+  if (a.visit_status === "confirmed") return fail("The visit is already confirmed. Call the office to change it.", 409);
+  const today = new Date().toISOString().slice(0, 10);
+  const raw = Array.isArray(b.options) ? (b.options as Record<string, unknown>[]) : [];
+  const options = raw.slice(0, 3).map((o) => ({ date: str(o.date, 10), window: WINDOWS.includes(str(o.window, 30)) ? str(o.window, 30) : "Any time" }))
+    .filter((o) => /^\d{4}-\d{2}-\d{2}$/.test(o.date) && o.date >= today);
+  if (!options.length) return fail("Pick at least one day (today or later).");
+  await db.from("assignments").update({ visit_status: "requested", visit_options: options, visit_note: str(b.note, 500) || null, visit_date: null, visit_window: null }).eq("id", a.id);
+  await log(a.request_id, "sub", "Sub asked for an estimate visit", `${a.subcontractors?.name}: ${options.map((o) => o.date + " " + o.window).join(", ")}`);
+  const s = await settings();
+  await emailOwner(`Visit needed: request #${a.requests.number}`, `${a.subcontractors?.name} wants to see the job before pricing.\nTimes: ${options.map((o) => o.date + " " + o.window).join(", ")}\n${str(b.note)}\n\nConfirm a time: ${appLink(s, `/request/${a.request_id}`)}`);
+  return json({ ok: true });
+}
+
+// ---------- customer job tracker (no login, long random link) ----------
+const STAGES = ["received", "preparing", "estimate_ready", "approved", "scheduled", "complete", "paid"];
+async function getTracked(token: string) {
+  if (!/^[a-f0-9]{30,64}$/.test(token)) return null;
+  const { data } = await db.from("requests").select("id, number, status, source, created_at, work_types, description, customers(name), properties(address, town)").eq("track_token", token).maybeSingle();
+  return data;
+}
+
+async function trackView(token: string) {
+  const r = await getTracked(token);
+  if (!r) return fail("We couldn't find that job. Please call us.", 404);
+  const { data: stage } = await db.rpc("customer_stage", { rid: r.id });
+  const tenant = r.source === "tenant report";
+  const { data: asg } = await db.from("assignments").select("visit_status, visit_options, visit_date, visit_window").eq("request_id", r.id)
+    .not("visit_status", "is", null).not("status", "in", "(declined,withdrawn)").order("created_at", { ascending: false }).limit(1).maybeSingle();
+  const { data: est } = await db.from("estimates").select("number, status, token, estimate_totals(total)").eq("request_id", r.id).not("status", "in", "(draft,void)").order("created_at", { ascending: false }).limit(1).maybeSingle();
+  const { data: job } = await db.from("jobs").select("scheduled_start, scheduled_end, status, completed_at").eq("request_id", r.id).neq("status", "cancelled").order("created_at", { ascending: false }).limit(1).maybeSingle();
+  const { data: invs } = await db.from("invoices").select("number, kind, status, token, invoice_totals(total, paid)").eq("request_id", r.id).not("status", "in", "(draft,void)").order("created_at");
+  const s = await settings();
+  const visit = asg && ["requested", "customer_choosing", "confirmed"].includes(asg.visit_status ?? "") ? {
+    status: asg.visit_status === "customer_choosing" ? "choose" : asg.visit_status === "confirmed" ? "confirmed" : "pending",
+    date: asg.visit_date, window: asg.visit_window, options: asg.visit_status === "customer_choosing" ? asg.visit_options : [],
+  } : null;
+  // deno-lint-ignore no-explicit-any
+  const tot = (x: any) => (Array.isArray(x) ? x[0] : x) ?? {};
+  return json({
+    business: { name: s.business_name, phone: s.business_phone },
+    request: {
+      number: r.number, created_at: r.created_at, work_types: r.work_types, description: (r.description || "").slice(0, 400), tenant,
+      // deno-lint-ignore no-explicit-any
+      first_name: tenant ? null : String((r.customers as any)?.name || "").split(" ")[0], address: (r.properties as any)?.address, town: (r.properties as any)?.town,
+    },
+    stage, stages: STAGES, visit,
+    estimate: est && !tenant ? { number: est.number, status: est.status, token: est.token, total: tot(est.estimate_totals).total } : (est ? { number: est.number, status: est.status } : null),
+    job: job ?? null,
+    invoices: tenant ? [] : (invs ?? []).map((v) => ({ number: v.number, kind: v.kind, token: v.token, total: tot(v.invoice_totals).total, paid: tot(v.invoice_totals).paid, status: v.status })),
+  });
+}
+
+async function trackPickVisit(token: string, b: Record<string, unknown>) {
+  const r = await getTracked(token);
+  if (!r) return fail("We couldn't find that job.", 404);
+  const { data: a } = await db.from("assignments").select("id, visit_options, subcontractors(name)").eq("request_id", r.id).eq("visit_status", "customer_choosing").order("created_at", { ascending: false }).limit(1).maybeSingle();
+  if (!a) return fail("That visit time has already been set. Call us to change it.", 409);
+  const i = Number(b.index);
+  const opt = Array.isArray(a.visit_options) ? a.visit_options[i] : null;
+  if (!opt) return fail("Please pick one of the times shown.");
+  await db.from("assignments").update({ visit_status: "confirmed", visit_date: opt.date, visit_window: opt.window, visit_confirmed_at: new Date().toISOString() }).eq("id", a.id);
+  await log(r.id, "customer", "Customer picked estimate visit", `${opt.date} ${opt.window}`);
+  const s = await settings();
+  await emailOwner(`Visit time picked: request #${r.number}`, `The customer picked ${opt.date}, ${opt.window} for the estimate visit.\nLet the sub know: ${appLink(s, `/request/${r.id}`)}`);
+  return json({ ok: true });
 }
 
 Deno.serve(async (req) => {
@@ -449,6 +522,9 @@ Deno.serve(async (req) => {
       case "job_update": return await jobUpdate(token, b);
       case "tenant_view": return await tenantView(token);
       case "tenant_submit": return await tenantSubmit(token, b);
+      case "sub_visit": return await subVisit(token, b);
+      case "track_view": return await trackView(token);
+      case "track_pick_visit": return await trackPickVisit(token, b);
       default: return fail("Unknown action");
     }
   } catch (err) {
