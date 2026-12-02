@@ -1,0 +1,28 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Running With Tools Handyman//Home Maintenance//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:laundry-clean-the-full-dryer-vent-duct@runningwithtools
+DTSTAMP:20261202T124916Z
+DTSTART;VALUE=DATE:20270109
+DTEND;VALUE=DATE:20270110
+RRULE:FREQ=YEARLY
+SUMMARY:Home maintenance: Clean the full dryer vent duct
+DESCRIPTION:Lint builds up inside the duct where you can't see it. This is
+  a leading cause of house fires.\n\nHow often: Once a year\nChecklist: htt
+ ps://runningwithtoolshandyman.wordpress.com/keeping-up-with-the-laundry-ro
+ om/\n\nNeed a hand? Running With Tools Handyman\nCall or text: (314) 941-4
+ 573\nEmail: RWThandy@gmail.com\nFree quote: https://runningwithtoolshandym
+ an.wordpress.com/request-a-quote/\nServing Lake Wylie\, Clover\, York\, Be
+ lmont and Cramerton\, SC
+URL:https://runningwithtoolshandyman.wordpress.com/keeping-up-with-the-lau
+ ndry-room/
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Clean the full dryer vent duct
+TRIGGER:PT9H
+END:VALARM
+END:VEVENT
+END:VCALENDAR

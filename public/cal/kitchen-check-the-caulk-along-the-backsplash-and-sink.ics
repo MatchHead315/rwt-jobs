@@ -1,0 +1,28 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Running With Tools Handyman//Home Maintenance//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:kitchen-check-the-caulk-along-the-backsplash-and-sink@runningwithtools
+DTSTAMP:20261202T124916Z
+DTSTART;VALUE=DATE:20270102
+DTEND;VALUE=DATE:20270103
+RRULE:FREQ=MONTHLY;INTERVAL=3
+SUMMARY:Home maintenance: Check the caulk along the backsplash and sink
+DESCRIPTION:Gaps let water get behind the counter and into the cabinet.\n\
+ nHow often: Every 3 months\nChecklist: https://runningwithtoolshandyman.wo
+ rdpress.com/keeping-up-with-the-kitchen-maintenance-checklist/\n\nNeed a h
+ and? Running With Tools Handyman\nCall or text: (314) 941-4573\nEmail: RWT
+ handy@gmail.com\nFree quote: https://runningwithtoolshandyman.wordpress.co
+ m/request-a-quote/\nServing Lake Wylie\, Clover\, York\, Belmont and Crame
+ rton\, SC
+URL:https://runningwithtoolshandyman.wordpress.com/keeping-up-with-the-kit
+ chen-maintenance-checklist/
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Check the caulk along the backsplash and sink
+TRIGGER:PT9H
+END:VALARM
+END:VEVENT
+END:VCALENDAR

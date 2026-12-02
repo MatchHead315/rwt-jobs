@@ -1,0 +1,28 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Running With Tools Handyman//Home Maintenance//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:home-check-the-deck-and-railings@runningwithtools
+DTSTAMP:20261202T124916Z
+DTSTART;VALUE=DATE:20270320
+DTEND;VALUE=DATE:20270321
+RRULE:FREQ=YEARLY
+SUMMARY:Home maintenance: Check the deck and railings
+DESCRIPTION:Look for loose boards and wobbly railings.\n\nHow often: Every
+  spring\nChecklist: https://runningwithtoolshandyman.wordpress.com/the-ult
+ imate-home-maintenance-checklist-a-comprehensive-guide-to-keeping-your-hom
+ e-in-top-shape/\n\nNeed a hand? Running With Tools Handyman\nCall or text:
+  (314) 941-4573\nEmail: RWThandy@gmail.com\nFree quote: https://runningwit
+ htoolshandyman.wordpress.com/request-a-quote/\nServing Lake Wylie\, Clover
+ \, York\, Belmont and Cramerton\, SC
+URL:https://runningwithtoolshandyman.wordpress.com/the-ultimate-home-maint
+ enance-checklist-a-comprehensive-guide-to-keeping-your-home-in-top-shape/
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Check the deck and railings
+TRIGGER:PT9H
+END:VALARM
+END:VEVENT
+END:VCALENDAR

@@ -1,0 +1,28 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Running With Tools Handyman//Home Maintenance//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:outside-trim-shrubs-and-branches-away-from-the-house@runningwithtools
+DTSTAMP:20261202T124916Z
+DTSTART;VALUE=DATE:20270619
+DTEND;VALUE=DATE:20270620
+RRULE:FREQ=YEARLY
+SUMMARY:Home maintenance: Trim shrubs and branches away from the house
+DESCRIPTION:Keep plants about a foot off the siding and branches off the r
+ oof. It cuts down on moisture and pests.\n\nHow often: Every summer\nCheck
+ list: https://runningwithtoolshandyman.wordpress.com/outside-and-yard-main
+ tenance-checklist/\n\nNeed a hand? Running With Tools Handyman\nCall or te
+ xt: (314) 941-4573\nEmail: RWThandy@gmail.com\nFree quote: https://running
+ withtoolshandyman.wordpress.com/request-a-quote/\nServing Lake Wylie\, Clo
+ ver\, York\, Belmont and Cramerton\, SC
+URL:https://runningwithtoolshandyman.wordpress.com/outside-and-yard-mainte
+ nance-checklist/
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Trim shrubs and branches away from the house
+TRIGGER:PT9H
+END:VALARM
+END:VEVENT
+END:VCALENDAR

@@ -1,0 +1,28 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Running With Tools Handyman//Home Maintenance//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:kitchen-inspect-under-the-dishwasher-and-fridge@runningwithtools
+DTSTAMP:20261202T124916Z
+DTSTART;VALUE=DATE:20270109
+DTEND;VALUE=DATE:20270110
+RRULE:FREQ=YEARLY
+SUMMARY:Home maintenance: Inspect under the dishwasher and fridge
+DESCRIPTION:Pull them out if you can and look for water stains or soft flo
+ oring.\n\nHow often: Once a year\nChecklist: https://runningwithtoolshandy
+ man.wordpress.com/keeping-up-with-the-kitchen-maintenance-checklist/\n\nNe
+ ed a hand? Running With Tools Handyman\nCall or text: (314) 941-4573\nEmai
+ l: RWThandy@gmail.com\nFree quote: https://runningwithtoolshandyman.wordpr
+ ess.com/request-a-quote/\nServing Lake Wylie\, Clover\, York\, Belmont and
+  Cramerton\, SC
+URL:https://runningwithtoolshandyman.wordpress.com/keeping-up-with-the-kit
+ chen-maintenance-checklist/
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Inspect under the dishwasher and fridge
+TRIGGER:PT9H
+END:VALARM
+END:VEVENT
+END:VCALENDAR

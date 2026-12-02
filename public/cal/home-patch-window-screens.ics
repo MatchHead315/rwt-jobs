@@ -1,0 +1,28 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Running With Tools Handyman//Home Maintenance//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:home-patch-window-screens@runningwithtools
+DTSTAMP:20261202T124916Z
+DTSTART;VALUE=DATE:20270619
+DTEND;VALUE=DATE:20270620
+RRULE:FREQ=YEARLY
+SUMMARY:Home maintenance: Patch window screens
+DESCRIPTION:Get it done early in bug season.\n\nHow often: Every summer\nC
+ hecklist: https://runningwithtoolshandyman.wordpress.com/the-ultimate-home
+ -maintenance-checklist-a-comprehensive-guide-to-keeping-your-home-in-top-s
+ hape/\n\nNeed a hand? Running With Tools Handyman\nCall or text: (314) 941
+ -4573\nEmail: RWThandy@gmail.com\nFree quote: https://runningwithtoolshand
+ yman.wordpress.com/request-a-quote/\nServing Lake Wylie\, Clover\, York\, 
+ Belmont and Cramerton\, SC
+URL:https://runningwithtoolshandyman.wordpress.com/the-ultimate-home-maint
+ enance-checklist-a-comprehensive-guide-to-keeping-your-home-in-top-shape/
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Patch window screens
+TRIGGER:PT9H
+END:VALARM
+END:VEVENT
+END:VCALENDAR

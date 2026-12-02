@@ -1,0 +1,28 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Running With Tools Handyman//Home Maintenance//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:outside-seal-the-deck-if-water-soaks-in@runningwithtools
+DTSTAMP:20261202T124916Z
+DTSTART;VALUE=DATE:20271002
+DTEND;VALUE=DATE:20271003
+RRULE:FREQ=YEARLY
+SUMMARY:Home maintenance: Seal the deck if water soaks in
+DESCRIPTION:Sprinkle water on the deck. If it soaks in instead of beading 
+ up\, it's time to re-seal.\n\nHow often: Every fall\nChecklist: https://ru
+ nningwithtoolshandyman.wordpress.com/outside-and-yard-maintenance-checklis
+ t/\n\nNeed a hand? Running With Tools Handyman\nCall or text: (314) 941-45
+ 73\nEmail: RWThandy@gmail.com\nFree quote: https://runningwithtoolshandyma
+ n.wordpress.com/request-a-quote/\nServing Lake Wylie\, Clover\, York\, Bel
+ mont and Cramerton\, SC
+URL:https://runningwithtoolshandyman.wordpress.com/outside-and-yard-mainte
+ nance-checklist/
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Seal the deck if water soaks in
+TRIGGER:PT9H
+END:VALARM
+END:VEVENT
+END:VCALENDAR

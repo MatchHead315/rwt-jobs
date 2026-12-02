@@ -1,0 +1,28 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Running With Tools Handyman//Home Maintenance//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:outside-check-the-grading@runningwithtools
+DTSTAMP:20261202T124916Z
+DTSTART;VALUE=DATE:20270109
+DTEND;VALUE=DATE:20270110
+RRULE:FREQ=YEARLY
+SUMMARY:Home maintenance: Check the grading
+DESCRIPTION:Soil should slope away from the foundation so rain runs off\, 
+ not toward the house.\n\nHow often: Once a year\nChecklist: https://runnin
+ gwithtoolshandyman.wordpress.com/outside-and-yard-maintenance-checklist/\n
+ \nNeed a hand? Running With Tools Handyman\nCall or text: (314) 941-4573\n
+ Email: RWThandy@gmail.com\nFree quote: https://runningwithtoolshandyman.wo
+ rdpress.com/request-a-quote/\nServing Lake Wylie\, Clover\, York\, Belmont
+  and Cramerton\, SC
+URL:https://runningwithtoolshandyman.wordpress.com/outside-and-yard-mainte
+ nance-checklist/
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Check the grading
+TRIGGER:PT9H
+END:VALARM
+END:VEVENT
+END:VCALENDAR

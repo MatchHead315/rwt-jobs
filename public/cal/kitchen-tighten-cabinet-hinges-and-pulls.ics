@@ -1,0 +1,28 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Running With Tools Handyman//Home Maintenance//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:kitchen-tighten-cabinet-hinges-and-pulls@runningwithtools
+DTSTAMP:20261202T124916Z
+DTSTART;VALUE=DATE:20270102
+DTEND;VALUE=DATE:20270103
+RRULE:FREQ=MONTHLY;INTERVAL=3
+SUMMARY:Home maintenance: Tighten cabinet hinges and pulls
+DESCRIPTION:A loose hinge strips its screw holes if you let it go.\n\nHow 
+ often: Every 3 months\nChecklist: https://runningwithtoolshandyman.wordpre
+ ss.com/keeping-up-with-the-kitchen-maintenance-checklist/\n\nNeed a hand? 
+ Running With Tools Handyman\nCall or text: (314) 941-4573\nEmail: RWThandy
+ @gmail.com\nFree quote: https://runningwithtoolshandyman.wordpress.com/req
+ uest-a-quote/\nServing Lake Wylie\, Clover\, York\, Belmont and Cramerton\
+ , SC
+URL:https://runningwithtoolshandyman.wordpress.com/keeping-up-with-the-kit
+ chen-maintenance-checklist/
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Tighten cabinet hinges and pulls
+TRIGGER:PT9H
+END:VALARM
+END:VEVENT
+END:VCALENDAR

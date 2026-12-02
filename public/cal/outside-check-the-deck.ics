@@ -1,0 +1,28 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Running With Tools Handyman//Home Maintenance//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:outside-check-the-deck@runningwithtools
+DTSTAMP:20261202T124916Z
+DTSTART;VALUE=DATE:20270320
+DTEND;VALUE=DATE:20270321
+RRULE:FREQ=YEARLY
+SUMMARY:Home maintenance: Check the deck
+DESCRIPTION:Look for loose boards\, popped nails\, soft spots and wobbly r
+ ailings.\n\nHow often: Every spring\nChecklist: https://runningwithtoolsha
+ ndyman.wordpress.com/outside-and-yard-maintenance-checklist/\n\nNeed a han
+ d? Running With Tools Handyman\nCall or text: (314) 941-4573\nEmail: RWTha
+ ndy@gmail.com\nFree quote: https://runningwithtoolshandyman.wordpress.com/
+ request-a-quote/\nServing Lake Wylie\, Clover\, York\, Belmont and Cramert
+ on\, SC
+URL:https://runningwithtoolshandyman.wordpress.com/outside-and-yard-mainte
+ nance-checklist/
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Check the deck
+TRIGGER:PT9H
+END:VALARM
+END:VEVENT
+END:VCALENDAR

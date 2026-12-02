@@ -1,0 +1,28 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Running With Tools Handyman//Home Maintenance//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:home-do-a-toilet-dye-test@runningwithtools
+DTSTAMP:20261202T124916Z
+DTSTART;VALUE=DATE:20270102
+DTEND;VALUE=DATE:20270103
+RRULE:FREQ=MONTHLY;INTERVAL=3
+SUMMARY:Home maintenance: Do a toilet dye test
+DESCRIPTION:It catches silent leaks that waste water.\n\nHow often: Every 
+ 3 months\nChecklist: https://runningwithtoolshandyman.wordpress.com/the-ul
+ timate-home-maintenance-checklist-a-comprehensive-guide-to-keeping-your-ho
+ me-in-top-shape/\n\nNeed a hand? Running With Tools Handyman\nCall or text
+ : (314) 941-4573\nEmail: RWThandy@gmail.com\nFree quote: https://runningwi
+ thtoolshandyman.wordpress.com/request-a-quote/\nServing Lake Wylie\, Clove
+ r\, York\, Belmont and Cramerton\, SC
+URL:https://runningwithtoolshandyman.wordpress.com/the-ultimate-home-maint
+ enance-checklist-a-comprehensive-guide-to-keeping-your-home-in-top-shape/
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Do a toilet dye test
+TRIGGER:PT9H
+END:VALARM
+END:VEVENT
+END:VCALENDAR

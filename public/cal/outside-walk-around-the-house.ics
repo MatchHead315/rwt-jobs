@@ -1,0 +1,28 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Running With Tools Handyman//Home Maintenance//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:outside-walk-around-the-house@runningwithtools
+DTSTAMP:20261202T124916Z
+DTSTART;VALUE=DATE:20270320
+DTEND;VALUE=DATE:20270321
+RRULE:FREQ=YEARLY
+SUMMARY:Home maintenance: Walk around the house
+DESCRIPTION:Look for peeling paint\, cracked caulk\, soft trim or wood tou
+ ching the ground.\n\nHow often: Every spring\nChecklist: https://runningwi
+ thtoolshandyman.wordpress.com/outside-and-yard-maintenance-checklist/\n\nN
+ eed a hand? Running With Tools Handyman\nCall or text: (314) 941-4573\nEma
+ il: RWThandy@gmail.com\nFree quote: https://runningwithtoolshandyman.wordp
+ ress.com/request-a-quote/\nServing Lake Wylie\, Clover\, York\, Belmont an
+ d Cramerton\, SC
+URL:https://runningwithtoolshandyman.wordpress.com/outside-and-yard-mainte
+ nance-checklist/
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Walk around the house
+TRIGGER:PT9H
+END:VALARM
+END:VEVENT
+END:VCALENDAR

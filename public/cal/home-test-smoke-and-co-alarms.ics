@@ -1,0 +1,28 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Running With Tools Handyman//Home Maintenance//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:home-test-smoke-and-co-alarms@runningwithtools
+DTSTAMP:20261202T124916Z
+DTSTART;VALUE=DATE:20261205
+DTEND;VALUE=DATE:20261206
+RRULE:FREQ=MONTHLY;BYDAY=1SA
+SUMMARY:Home maintenance: Test smoke and CO alarms
+DESCRIPTION:Press the test button on each one.\n\nHow often: Every month\n
+ Checklist: https://runningwithtoolshandyman.wordpress.com/the-ultimate-hom
+ e-maintenance-checklist-a-comprehensive-guide-to-keeping-your-home-in-top-
+ shape/\n\nNeed a hand? Running With Tools Handyman\nCall or text: (314) 94
+ 1-4573\nEmail: RWThandy@gmail.com\nFree quote: https://runningwithtoolshan
+ dyman.wordpress.com/request-a-quote/\nServing Lake Wylie\, Clover\, York\,
+  Belmont and Cramerton\, SC
+URL:https://runningwithtoolshandyman.wordpress.com/the-ultimate-home-maint
+ enance-checklist-a-comprehensive-guide-to-keeping-your-home-in-top-shape/
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Test smoke and CO alarms
+TRIGGER:PT9H
+END:VALARM
+END:VEVENT
+END:VCALENDAR

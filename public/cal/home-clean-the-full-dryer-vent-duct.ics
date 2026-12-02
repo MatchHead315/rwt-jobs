@@ -1,0 +1,28 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Running With Tools Handyman//Home Maintenance//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:home-clean-the-full-dryer-vent-duct@runningwithtools
+DTSTAMP:20261202T124916Z
+DTSTART;VALUE=DATE:20270109
+DTEND;VALUE=DATE:20270110
+RRULE:FREQ=YEARLY
+SUMMARY:Home maintenance: Clean the full dryer vent duct
+DESCRIPTION:It's a leading cause of house fires.\n\nHow often: Once a year
+ \nChecklist: https://runningwithtoolshandyman.wordpress.com/the-ultimate-h
+ ome-maintenance-checklist-a-comprehensive-guide-to-keeping-your-home-in-to
+ p-shape/\n\nNeed a hand? Running With Tools Handyman\nCall or text: (314) 
+ 941-4573\nEmail: RWThandy@gmail.com\nFree quote: https://runningwithtoolsh
+ andyman.wordpress.com/request-a-quote/\nServing Lake Wylie\, Clover\, York
+ \, Belmont and Cramerton\, SC
+URL:https://runningwithtoolshandyman.wordpress.com/the-ultimate-home-maint
+ enance-checklist-a-comprehensive-guide-to-keeping-your-home-in-top-shape/
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Clean the full dryer vent duct
+TRIGGER:PT9H
+END:VALARM
+END:VEVENT
+END:VCALENDAR

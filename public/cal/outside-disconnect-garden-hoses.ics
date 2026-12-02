@@ -1,0 +1,28 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Running With Tools Handyman//Home Maintenance//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:outside-disconnect-garden-hoses@runningwithtools
+DTSTAMP:20261202T124916Z
+DTSTART;VALUE=DATE:20271113
+DTEND;VALUE=DATE:20271114
+RRULE:FREQ=YEARLY
+SUMMARY:Home maintenance: Disconnect garden hoses
+DESCRIPTION:A hose left on can trap water and burst the pipe inside the wa
+ ll when it freezes.\n\nHow often: Every year\, before freezing nights\nChe
+ cklist: https://runningwithtoolshandyman.wordpress.com/outside-and-yard-ma
+ intenance-checklist/\n\nNeed a hand? Running With Tools Handyman\nCall or 
+ text: (314) 941-4573\nEmail: RWThandy@gmail.com\nFree quote: https://runni
+ ngwithtoolshandyman.wordpress.com/request-a-quote/\nServing Lake Wylie\, C
+ lover\, York\, Belmont and Cramerton\, SC
+URL:https://runningwithtoolshandyman.wordpress.com/outside-and-yard-mainte
+ nance-checklist/
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Disconnect garden hoses
+TRIGGER:PT9H
+END:VALARM
+END:VEVENT
+END:VCALENDAR

@@ -1,0 +1,28 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Running With Tools Handyman//Home Maintenance//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:home-check-the-outside-dryer-vent@runningwithtools
+DTSTAMP:20261202T124916Z
+DTSTART;VALUE=DATE:20270102
+DTEND;VALUE=DATE:20270103
+RRULE:FREQ=MONTHLY;INTERVAL=3
+SUMMARY:Home maintenance: Check the outside dryer vent
+DESCRIPTION:With the dryer running you should feel strong airflow.\n\nHow 
+ often: Every 3 months\nChecklist: https://runningwithtoolshandyman.wordpre
+ ss.com/the-ultimate-home-maintenance-checklist-a-comprehensive-guide-to-ke
+ eping-your-home-in-top-shape/\n\nNeed a hand? Running With Tools Handyman\
+ nCall or text: (314) 941-4573\nEmail: RWThandy@gmail.com\nFree quote: http
+ s://runningwithtoolshandyman.wordpress.com/request-a-quote/\nServing Lake 
+ Wylie\, Clover\, York\, Belmont and Cramerton\, SC
+URL:https://runningwithtoolshandyman.wordpress.com/the-ultimate-home-maint
+ enance-checklist-a-comprehensive-guide-to-keeping-your-home-in-top-shape/
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Check the outside dryer vent
+TRIGGER:PT9H
+END:VALARM
+END:VEVENT
+END:VCALENDAR

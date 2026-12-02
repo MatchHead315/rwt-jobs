@@ -1,0 +1,28 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Running With Tools Handyman//Home Maintenance//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:home-clean-gutters-again-after-the-leaves-drop@runningwithtools
+DTSTAMP:20261202T124916Z
+DTSTART;VALUE=DATE:20271002
+DTEND;VALUE=DATE:20271003
+RRULE:FREQ=YEARLY
+SUMMARY:Home maintenance: Clean gutters again after the leaves drop
+DESCRIPTION:Do it before winter rains.\n\nHow often: Every fall\nChecklist
+ : https://runningwithtoolshandyman.wordpress.com/the-ultimate-home-mainten
+ ance-checklist-a-comprehensive-guide-to-keeping-your-home-in-top-shape/\n\
+ nNeed a hand? Running With Tools Handyman\nCall or text: (314) 941-4573\nE
+ mail: RWThandy@gmail.com\nFree quote: https://runningwithtoolshandyman.wor
+ dpress.com/request-a-quote/\nServing Lake Wylie\, Clover\, York\, Belmont 
+ and Cramerton\, SC
+URL:https://runningwithtoolshandyman.wordpress.com/the-ultimate-home-maint
+ enance-checklist-a-comprehensive-guide-to-keeping-your-home-in-top-shape/
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Clean gutters again after the leaves drop
+TRIGGER:PT9H
+END:VALARM
+END:VEVENT
+END:VCALENDAR

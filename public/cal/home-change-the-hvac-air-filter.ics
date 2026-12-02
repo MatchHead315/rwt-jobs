@@ -1,0 +1,28 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Running With Tools Handyman//Home Maintenance//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:home-change-the-hvac-air-filter@runningwithtools
+DTSTAMP:20261202T124916Z
+DTSTART;VALUE=DATE:20270102
+DTEND;VALUE=DATE:20270103
+RRULE:FREQ=MONTHLY;INTERVAL=3
+SUMMARY:Home maintenance: Change the HVAC air filter
+DESCRIPTION:More often if you have pets or allergies. A clogged filter str
+ ains the system.\n\nHow often: Every 3 months\nChecklist: https://runningw
+ ithtoolshandyman.wordpress.com/the-ultimate-home-maintenance-checklist-a-c
+ omprehensive-guide-to-keeping-your-home-in-top-shape/\n\nNeed a hand? Runn
+ ing With Tools Handyman\nCall or text: (314) 941-4573\nEmail: RWThandy@gma
+ il.com\nFree quote: https://runningwithtoolshandyman.wordpress.com/request
+ -a-quote/\nServing Lake Wylie\, Clover\, York\, Belmont and Cramerton\, SC
+URL:https://runningwithtoolshandyman.wordpress.com/the-ultimate-home-maint
+ enance-checklist-a-comprehensive-guide-to-keeping-your-home-in-top-shape/
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Change the HVAC air filter
+TRIGGER:PT9H
+END:VALARM
+END:VEVENT
+END:VCALENDAR

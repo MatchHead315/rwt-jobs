@@ -1,0 +1,27 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Running With Tools Handyman//Home Maintenance//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:outside-insulate-exposed-pipes@runningwithtools
+DTSTAMP:20261202T124916Z
+DTSTART;VALUE=DATE:20271113
+DTEND;VALUE=DATE:20271114
+RRULE:FREQ=YEARLY
+SUMMARY:Home maintenance: Insulate exposed pipes
+DESCRIPTION:Especially in the crawlspace and garage.\n\nHow often: Every y
+ ear\, before freezing nights\nChecklist: https://runningwithtoolshandyman.
+ wordpress.com/outside-and-yard-maintenance-checklist/\n\nNeed a hand? Runn
+ ing With Tools Handyman\nCall or text: (314) 941-4573\nEmail: RWThandy@gma
+ il.com\nFree quote: https://runningwithtoolshandyman.wordpress.com/request
+ -a-quote/\nServing Lake Wylie\, Clover\, York\, Belmont and Cramerton\, SC
+URL:https://runningwithtoolshandyman.wordpress.com/outside-and-yard-mainte
+ nance-checklist/
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Insulate exposed pipes
+TRIGGER:PT9H
+END:VALARM
+END:VEVENT
+END:VCALENDAR

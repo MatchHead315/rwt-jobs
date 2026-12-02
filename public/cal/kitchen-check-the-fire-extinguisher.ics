@@ -1,0 +1,28 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Running With Tools Handyman//Home Maintenance//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:kitchen-check-the-fire-extinguisher@runningwithtools
+DTSTAMP:20261202T124916Z
+DTSTART;VALUE=DATE:20261205
+DTEND;VALUE=DATE:20261206
+RRULE:FREQ=MONTHLY;BYDAY=1SA
+SUMMARY:Home maintenance: Check the fire extinguisher
+DESCRIPTION:The gauge needle should be in the green\, and it should be eas
+ y to grab.\n\nHow often: Every month\nChecklist: https://runningwithtoolsh
+ andyman.wordpress.com/keeping-up-with-the-kitchen-maintenance-checklist/\n
+ \nNeed a hand? Running With Tools Handyman\nCall or text: (314) 941-4573\n
+ Email: RWThandy@gmail.com\nFree quote: https://runningwithtoolshandyman.wo
+ rdpress.com/request-a-quote/\nServing Lake Wylie\, Clover\, York\, Belmont
+  and Cramerton\, SC
+URL:https://runningwithtoolshandyman.wordpress.com/keeping-up-with-the-kit
+ chen-maintenance-checklist/
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Check the fire extinguisher
+TRIGGER:PT9H
+END:VALARM
+END:VEVENT
+END:VCALENDAR

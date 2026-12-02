@@ -1,0 +1,27 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Running With Tools Handyman//Home Maintenance//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:laundry-check-behind-the-washer@runningwithtools
+DTSTAMP:20261202T124916Z
+DTSTART;VALUE=DATE:20261205
+DTEND;VALUE=DATE:20261206
+RRULE:FREQ=MONTHLY;BYDAY=1SA
+SUMMARY:Home maintenance: Check behind the washer
+DESCRIPTION:Look for drips at the hose connections and the drain.\n\nHow o
+ ften: Every month\nChecklist: https://runningwithtoolshandyman.wordpress.c
+ om/keeping-up-with-the-laundry-room/\n\nNeed a hand? Running With Tools Ha
+ ndyman\nCall or text: (314) 941-4573\nEmail: RWThandy@gmail.com\nFree quot
+ e: https://runningwithtoolshandyman.wordpress.com/request-a-quote/\nServin
+ g Lake Wylie\, Clover\, York\, Belmont and Cramerton\, SC
+URL:https://runningwithtoolshandyman.wordpress.com/keeping-up-with-the-lau
+ ndry-room/
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Check behind the washer
+TRIGGER:PT9H
+END:VALARM
+END:VEVENT
+END:VCALENDAR

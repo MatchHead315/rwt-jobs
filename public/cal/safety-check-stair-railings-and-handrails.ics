@@ -1,0 +1,26 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Running With Tools Handyman//Home Maintenance//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:safety-check-stair-railings-and-handrails@runningwithtools
+DTSTAMP:20261202T124916Z
+DTSTART;VALUE=DATE:20270102
+DTEND;VALUE=DATE:20270103
+RRULE:FREQ=MONTHLY;INTERVAL=3
+SUMMARY:Home maintenance: Check stair railings and handrails
+DESCRIPTION:They should be solid with no wobble.\n\nHow often: Every 3 mon
+ ths\nChecklist: https://runningwithtoolshandyman.wordpress.com/home-safety
+ -checklist/\n\nNeed a hand? Running With Tools Handyman\nCall or text: (31
+ 4) 941-4573\nEmail: RWThandy@gmail.com\nFree quote: https://runningwithtoo
+ lshandyman.wordpress.com/request-a-quote/\nServing Lake Wylie\, Clover\, Y
+ ork\, Belmont and Cramerton\, SC
+URL:https://runningwithtoolshandyman.wordpress.com/home-safety-checklist/
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Check stair railings and handrails
+TRIGGER:PT9H
+END:VALARM
+END:VEVENT
+END:VCALENDAR

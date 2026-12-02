@@ -1,0 +1,27 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Running With Tools Handyman//Home Maintenance//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:kitchen-clean-or-soak-the-range-hood-filter@runningwithtools
+DTSTAMP:20261202T124916Z
+DTSTART;VALUE=DATE:20261205
+DTEND;VALUE=DATE:20261206
+RRULE:FREQ=MONTHLY;BYDAY=1SA
+SUMMARY:Home maintenance: Clean or soak the range hood filter
+DESCRIPTION:Grease buildup is a fire risk and makes the fan weak.\n\nHow o
+ ften: Every month\nChecklist: https://runningwithtoolshandyman.wordpress.c
+ om/keeping-up-with-the-kitchen-maintenance-checklist/\n\nNeed a hand? Runn
+ ing With Tools Handyman\nCall or text: (314) 941-4573\nEmail: RWThandy@gma
+ il.com\nFree quote: https://runningwithtoolshandyman.wordpress.com/request
+ -a-quote/\nServing Lake Wylie\, Clover\, York\, Belmont and Cramerton\, SC
+URL:https://runningwithtoolshandyman.wordpress.com/keeping-up-with-the-kit
+ chen-maintenance-checklist/
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Clean or soak the range hood filter
+TRIGGER:PT9H
+END:VALARM
+END:VEVENT
+END:VCALENDAR

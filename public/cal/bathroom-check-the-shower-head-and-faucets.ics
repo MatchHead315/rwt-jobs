@@ -1,0 +1,28 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Running With Tools Handyman//Home Maintenance//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:bathroom-check-the-shower-head-and-faucets@runningwithtools
+DTSTAMP:20261202T124916Z
+DTSTART;VALUE=DATE:20270109
+DTEND;VALUE=DATE:20270110
+RRULE:FREQ=YEARLY
+SUMMARY:Home maintenance: Check the shower head and faucets
+DESCRIPTION:Soak mineral buildup off the shower head and fix drips.\n\nHow
+  often: Once a year\nChecklist: https://runningwithtoolshandyman.wordpress
+ .com/keeping-up-with-the-bathroom-maintenance-checklist/\n\nNeed a hand? R
+ unning With Tools Handyman\nCall or text: (314) 941-4573\nEmail: RWThandy@
+ gmail.com\nFree quote: https://runningwithtoolshandyman.wordpress.com/requ
+ est-a-quote/\nServing Lake Wylie\, Clover\, York\, Belmont and Cramerton\,
+  SC
+URL:https://runningwithtoolshandyman.wordpress.com/keeping-up-with-the-bat
+ hroom-maintenance-checklist/
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Check the shower head and faucets
+TRIGGER:PT9H
+END:VALARM
+END:VEVENT
+END:VCALENDAR

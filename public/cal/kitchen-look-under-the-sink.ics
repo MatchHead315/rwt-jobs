@@ -1,0 +1,28 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Running With Tools Handyman//Home Maintenance//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:kitchen-look-under-the-sink@runningwithtools
+DTSTAMP:20261202T124916Z
+DTSTART;VALUE=DATE:20261205
+DTEND;VALUE=DATE:20261206
+RRULE:FREQ=MONTHLY;BYDAY=1SA
+SUMMARY:Home maintenance: Look under the sink
+DESCRIPTION:Check for drips\, damp cabinet floor or swelling wood. Catchin
+ g a slow leak early saves the cabinet.\n\nHow often: Every month\nChecklis
+ t: https://runningwithtoolshandyman.wordpress.com/keeping-up-with-the-kitc
+ hen-maintenance-checklist/\n\nNeed a hand? Running With Tools Handyman\nCa
+ ll or text: (314) 941-4573\nEmail: RWThandy@gmail.com\nFree quote: https:/
+ /runningwithtoolshandyman.wordpress.com/request-a-quote/\nServing Lake Wyl
+ ie\, Clover\, York\, Belmont and Cramerton\, SC
+URL:https://runningwithtoolshandyman.wordpress.com/keeping-up-with-the-kit
+ chen-maintenance-checklist/
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Look under the sink
+TRIGGER:PT9H
+END:VALARM
+END:VEVENT
+END:VCALENDAR

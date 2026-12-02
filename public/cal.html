@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Add to calendar · Running With Tools Handyman</title>
+<meta name="robots" content="noindex">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: #000; background: #fff; line-height: 1.5; }
+  .bar { background: #000; color: #fff; padding: 14px 18px; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .bar b { text-transform: uppercase; letter-spacing: .5px; }
+  .bar a { color: #fff; font-weight: 700; }
+  .wrap { max-width: 560px; margin: 0 auto; padding: 24px 18px 60px; }
+  h1 { font-size: 1.5rem; margin: 0 0 6px; }
+  .freq { display: inline-block; border: 1px solid #000; padding: 3px 10px; font-size: .8rem; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; }
+  .why { color: #333; margin: 14px 0 22px; }
+  .btn { display: block; width: 100%; text-align: center; font: inherit; font-weight: 700; padding: 14px; border: 2px solid #000; background: #000; color: #fff; text-decoration: none; margin: 10px 0; }
+  .btn.alt { background: #fff; color: #000; }
+  .card { background: #f2f2f2; padding: 16px; margin-top: 28px; }
+  .card h2 { font-size: 1.1rem; margin: 0 0 6px; }
+  .card a { color: #000; }
+  .muted { color: #555; font-size: .9rem; }
+</style>
+</head>
+<body>
+<div class="bar"><b>Running With Tools Handyman</b><a href="tel:+13149414573">(314) 941-4573</a></div>
+<div class="wrap" id="app"><p>Loading…</p></div>
+<script>
+(async function () {
+  const app = document.getElementById('app');
+  const slug = new URLSearchParams(location.search).get('t') || '';
+  let t;
+  try { t = (await (await fetch('cal/tasks.json')).json())[slug]; } catch (e) { t = null; }
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const contact = 'Need a hand? Running With Tools Handyman\nCall or text: (314) 941-4573\nEmail: RWThandy@gmail.com\nFree quote: https://runningwithtoolshandyman.wordpress.com/request-a-quote/';
+  if (!t) {
+    app.innerHTML = '<h1>Reminder not found</h1><p>Head back to the <a href="https://runningwithtoolshandyman.wordpress.com/the-ultimate-home-maintenance-checklist-a-comprehensive-guide-to-keeping-your-home-in-top-shape/">home maintenance checklists</a>.</p>';
+    return;
+  }
+  document.title = t.title + ' · Add to calendar';
+  const details = `${t.why}\n\nHow often: ${t.freq}\nChecklist: ${t.page}\n\n${contact}`;
+  const g = 'https://calendar.google.com/calendar/render?action=TEMPLATE'
+    + '&text=' + encodeURIComponent('Home maintenance: ' + t.title)
+    + '&dates=' + t.start + '/' + t.end
+    + '&details=' + encodeURIComponent(details)
+    + '&recur=' + encodeURIComponent('RRULE:' + t.rrule);
+  app.innerHTML = `
+    <span class="freq">${esc(t.freq)}</span>
+    <h1>${esc(t.title)}</h1>
+    <p class="why">${esc(t.why)}</p>
+    <a class="btn" href="${g}" target="_blank" rel="noopener">Add to Google Calendar</a>
+    <a class="btn alt" href="cal/${encodeURIComponent(slug)}.ics" download>Add to iPhone, Apple or Outlook calendar</a>
+    <p class="muted">The reminder repeats ${esc(t.freq.toLowerCase())} and includes our contact info, so help is one tap away.</p>
+    <div class="card">
+      <h2>Rather have us handle it?</h2>
+      <p>Call or text <a href="tel:+13149414573">(314) 941-4573</a><br>Email <a href="mailto:RWThandy@gmail.com">RWThandy@gmail.com</a></p>
+      <a class="btn" href="https://runningwithtoolshandyman.wordpress.com/request-a-quote/">Request a free quote</a>
+      <p class="muted"><a href="${esc(t.page)}">← Back to the checklist</a></p>
+    </div>`;
+})();
+</script>
+</body>
+</html>

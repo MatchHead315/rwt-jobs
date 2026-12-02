@@ -1,0 +1,28 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Running With Tools Handyman//Home Maintenance//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:kitchen-freshen-the-garbage-disposal@runningwithtools
+DTSTAMP:20261202T124916Z
+DTSTART;VALUE=DATE:20261205
+DTEND;VALUE=DATE:20261206
+RRULE:FREQ=MONTHLY;BYDAY=1SA
+SUMMARY:Home maintenance: Freshen the garbage disposal
+DESCRIPTION:Run cold water and grind ice or citrus peels. Skip chemical dr
+ ain cleaners\, which can damage pipes and the disposal.\n\nHow often: Ever
+ y month\nChecklist: https://runningwithtoolshandyman.wordpress.com/keeping
+ -up-with-the-kitchen-maintenance-checklist/\n\nNeed a hand? Running With T
+ ools Handyman\nCall or text: (314) 941-4573\nEmail: RWThandy@gmail.com\nFr
+ ee quote: https://runningwithtoolshandyman.wordpress.com/request-a-quote/\
+ nServing Lake Wylie\, Clover\, York\, Belmont and Cramerton\, SC
+URL:https://runningwithtoolshandyman.wordpress.com/keeping-up-with-the-kit
+ chen-maintenance-checklist/
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Freshen the garbage disposal
+TRIGGER:PT9H
+END:VALARM
+END:VEVENT
+END:VCALENDAR

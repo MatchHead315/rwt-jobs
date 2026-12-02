@@ -1,0 +1,28 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Running With Tools Handyman//Home Maintenance//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:outside-look-for-termite-signs@runningwithtools
+DTSTAMP:20261202T124916Z
+DTSTART;VALUE=DATE:20270320
+DTEND;VALUE=DATE:20270321
+RRULE:FREQ=YEARLY
+SUMMARY:Home maintenance: Look for termite signs
+DESCRIPTION:Mud tubes on the foundation or swarms of winged insects in spr
+ ing mean it's time to call a pest company.\n\nHow often: Every spring\nChe
+ cklist: https://runningwithtoolshandyman.wordpress.com/outside-and-yard-ma
+ intenance-checklist/\n\nNeed a hand? Running With Tools Handyman\nCall or 
+ text: (314) 941-4573\nEmail: RWThandy@gmail.com\nFree quote: https://runni
+ ngwithtoolshandyman.wordpress.com/request-a-quote/\nServing Lake Wylie\, C
+ lover\, York\, Belmont and Cramerton\, SC
+URL:https://runningwithtoolshandyman.wordpress.com/outside-and-yard-mainte
+ nance-checklist/
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Look for termite signs
+TRIGGER:PT9H
+END:VALARM
+END:VEVENT
+END:VCALENDAR

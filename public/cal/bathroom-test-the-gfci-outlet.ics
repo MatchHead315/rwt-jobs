@@ -1,0 +1,28 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Running With Tools Handyman//Home Maintenance//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:bathroom-test-the-gfci-outlet@runningwithtools
+DTSTAMP:20261202T124916Z
+DTSTART;VALUE=DATE:20261205
+DTEND;VALUE=DATE:20261206
+RRULE:FREQ=MONTHLY;BYDAY=1SA
+SUMMARY:Home maintenance: Test the GFCI outlet
+DESCRIPTION:Press TEST\, then RESET. If it won't reset\, replace it.\n\nHo
+ w often: Every month\nChecklist: https://runningwithtoolshandyman.wordpres
+ s.com/keeping-up-with-the-bathroom-maintenance-checklist/\n\nNeed a hand? 
+ Running With Tools Handyman\nCall or text: (314) 941-4573\nEmail: RWThandy
+ @gmail.com\nFree quote: https://runningwithtoolshandyman.wordpress.com/req
+ uest-a-quote/\nServing Lake Wylie\, Clover\, York\, Belmont and Cramerton\
+ , SC
+URL:https://runningwithtoolshandyman.wordpress.com/keeping-up-with-the-bat
+ hroom-maintenance-checklist/
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Test the GFCI outlet
+TRIGGER:PT9H
+END:VALARM
+END:VEVENT
+END:VCALENDAR

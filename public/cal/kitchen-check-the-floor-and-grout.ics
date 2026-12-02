@@ -1,0 +1,28 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Running With Tools Handyman//Home Maintenance//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:kitchen-check-the-floor-and-grout@runningwithtools
+DTSTAMP:20261202T124916Z
+DTSTART;VALUE=DATE:20270109
+DTEND;VALUE=DATE:20270110
+RRULE:FREQ=YEARLY
+SUMMARY:Home maintenance: Check the floor and grout
+DESCRIPTION:Cracked tiles or missing grout let water into the subfloor.\n\
+ nHow often: Once a year\nChecklist: https://runningwithtoolshandyman.wordp
+ ress.com/keeping-up-with-the-kitchen-maintenance-checklist/\n\nNeed a hand
+ ? Running With Tools Handyman\nCall or text: (314) 941-4573\nEmail: RWThan
+ dy@gmail.com\nFree quote: https://runningwithtoolshandyman.wordpress.com/r
+ equest-a-quote/\nServing Lake Wylie\, Clover\, York\, Belmont and Cramerto
+ n\, SC
+URL:https://runningwithtoolshandyman.wordpress.com/keeping-up-with-the-kit
+ chen-maintenance-checklist/
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Check the floor and grout
+TRIGGER:PT9H
+END:VALARM
+END:VEVENT
+END:VCALENDAR

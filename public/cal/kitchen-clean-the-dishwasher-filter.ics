@@ -1,0 +1,28 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Running With Tools Handyman//Home Maintenance//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:kitchen-clean-the-dishwasher-filter@runningwithtools
+DTSTAMP:20261202T124916Z
+DTSTART;VALUE=DATE:20261205
+DTEND;VALUE=DATE:20261206
+RRULE:FREQ=MONTHLY;BYDAY=1SA
+SUMMARY:Home maintenance: Clean the dishwasher filter
+DESCRIPTION:Pull it out and rinse it. A clogged filter means dirty dishes 
+ and a smelly machine.\n\nHow often: Every month\nChecklist: https://runnin
+ gwithtoolshandyman.wordpress.com/keeping-up-with-the-kitchen-maintenance-c
+ hecklist/\n\nNeed a hand? Running With Tools Handyman\nCall or text: (314)
+  941-4573\nEmail: RWThandy@gmail.com\nFree quote: https://runningwithtools
+ handyman.wordpress.com/request-a-quote/\nServing Lake Wylie\, Clover\, Yor
+ k\, Belmont and Cramerton\, SC
+URL:https://runningwithtoolshandyman.wordpress.com/keeping-up-with-the-kit
+ chen-maintenance-checklist/
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Clean the dishwasher filter
+TRIGGER:PT9H
+END:VALARM
+END:VEVENT
+END:VCALENDAR

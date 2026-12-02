@@ -1,0 +1,27 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Running With Tools Handyman//Home Maintenance//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:outside-cover-or-insulate-outdoor-faucets@runningwithtools
+DTSTAMP:20261202T124916Z
+DTSTART;VALUE=DATE:20271113
+DTEND;VALUE=DATE:20271114
+RRULE:FREQ=YEARLY
+SUMMARY:Home maintenance: Cover or insulate outdoor faucets
+DESCRIPTION:Foam faucet covers are cheap and work.\n\nHow often: Every yea
+ r\, before freezing nights\nChecklist: https://runningwithtoolshandyman.wo
+ rdpress.com/outside-and-yard-maintenance-checklist/\n\nNeed a hand? Runnin
+ g With Tools Handyman\nCall or text: (314) 941-4573\nEmail: RWThandy@gmail
+ .com\nFree quote: https://runningwithtoolshandyman.wordpress.com/request-a
+ -quote/\nServing Lake Wylie\, Clover\, York\, Belmont and Cramerton\, SC
+URL:https://runningwithtoolshandyman.wordpress.com/outside-and-yard-mainte
+ nance-checklist/
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Cover or insulate outdoor faucets
+TRIGGER:PT9H
+END:VALARM
+END:VEVENT
+END:VCALENDAR

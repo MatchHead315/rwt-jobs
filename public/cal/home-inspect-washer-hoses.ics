@@ -1,0 +1,28 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Running With Tools Handyman//Home Maintenance//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:home-inspect-washer-hoses@runningwithtools
+DTSTAMP:20261202T124916Z
+DTSTART;VALUE=DATE:20270109
+DTEND;VALUE=DATE:20270110
+RRULE:FREQ=YEARLY
+SUMMARY:Home maintenance: Inspect washer hoses
+DESCRIPTION:Replace rubber hoses with braided steel every 5 years.\n\nHow 
+ often: Once a year\nChecklist: https://runningwithtoolshandyman.wordpress.
+ com/the-ultimate-home-maintenance-checklist-a-comprehensive-guide-to-keepi
+ ng-your-home-in-top-shape/\n\nNeed a hand? Running With Tools Handyman\nCa
+ ll or text: (314) 941-4573\nEmail: RWThandy@gmail.com\nFree quote: https:/
+ /runningwithtoolshandyman.wordpress.com/request-a-quote/\nServing Lake Wyl
+ ie\, Clover\, York\, Belmont and Cramerton\, SC
+URL:https://runningwithtoolshandyman.wordpress.com/the-ultimate-home-maint
+ enance-checklist-a-comprehensive-guide-to-keeping-your-home-in-top-shape/
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Inspect washer hoses
+TRIGGER:PT9H
+END:VALARM
+END:VEVENT
+END:VCALENDAR

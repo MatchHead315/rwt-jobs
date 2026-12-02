@@ -1,0 +1,28 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Running With Tools Handyman//Home Maintenance//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:home-cover-outdoor-faucets-and-insulate-exposed-pipes@runningwithtools
+DTSTAMP:20261202T124916Z
+DTSTART;VALUE=DATE:20271113
+DTEND;VALUE=DATE:20271114
+RRULE:FREQ=YEARLY
+SUMMARY:Home maintenance: Cover outdoor faucets and insulate exposed pipes
+DESCRIPTION:Pay attention to the crawlspace and garage.\n\nHow often: Ever
+ y year\, before freezing nights\nChecklist: https://runningwithtoolshandym
+ an.wordpress.com/the-ultimate-home-maintenance-checklist-a-comprehensive-g
+ uide-to-keeping-your-home-in-top-shape/\n\nNeed a hand? Running With Tools
+  Handyman\nCall or text: (314) 941-4573\nEmail: RWThandy@gmail.com\nFree q
+ uote: https://runningwithtoolshandyman.wordpress.com/request-a-quote/\nSer
+ ving Lake Wylie\, Clover\, York\, Belmont and Cramerton\, SC
+URL:https://runningwithtoolshandyman.wordpress.com/the-ultimate-home-maint
+ enance-checklist-a-comprehensive-guide-to-keeping-your-home-in-top-shape/
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Cover outdoor faucets and insulate exposed pipes
+TRIGGER:PT9H
+END:VALARM
+END:VEVENT
+END:VCALENDAR

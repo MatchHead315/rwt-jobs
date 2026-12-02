@@ -1,0 +1,29 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Running With Tools Handyman//Home Maintenance//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:home-test-gfci-outlets@runningwithtools
+DTSTAMP:20261202T124916Z
+DTSTART;VALUE=DATE:20261205
+DTEND;VALUE=DATE:20261206
+RRULE:FREQ=MONTHLY;BYDAY=1SA
+SUMMARY:Home maintenance: Test GFCI outlets
+DESCRIPTION:Press TEST\, then RESET\, in the kitchen\, bathrooms\, laundry
+ \, garage and outside.\n\nHow often: Every month\nChecklist: https://runni
+ ngwithtoolshandyman.wordpress.com/the-ultimate-home-maintenance-checklist-
+ a-comprehensive-guide-to-keeping-your-home-in-top-shape/\n\nNeed a hand? R
+ unning With Tools Handyman\nCall or text: (314) 941-4573\nEmail: RWThandy@
+ gmail.com\nFree quote: https://runningwithtoolshandyman.wordpress.com/requ
+ est-a-quote/\nServing Lake Wylie\, Clover\, York\, Belmont and Cramerton\,
+  SC
+URL:https://runningwithtoolshandyman.wordpress.com/the-ultimate-home-maint
+ enance-checklist-a-comprehensive-guide-to-keeping-your-home-in-top-shape/
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Test GFCI outlets
+TRIGGER:PT9H
+END:VALARM
+END:VEVENT
+END:VCALENDAR

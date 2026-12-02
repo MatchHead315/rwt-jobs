@@ -1,0 +1,27 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Running With Tools Handyman//Home Maintenance//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:outside-clean-the-gutters-again@runningwithtools
+DTSTAMP:20261202T124916Z
+DTSTART;VALUE=DATE:20271002
+DTEND;VALUE=DATE:20271003
+RRULE:FREQ=YEARLY
+SUMMARY:Home maintenance: Clean the gutters again
+DESCRIPTION:After the leaves drop\, before winter rains.\n\nHow often: Eve
+ ry fall\nChecklist: https://runningwithtoolshandyman.wordpress.com/outside
+ -and-yard-maintenance-checklist/\n\nNeed a hand? Running With Tools Handym
+ an\nCall or text: (314) 941-4573\nEmail: RWThandy@gmail.com\nFree quote: h
+ ttps://runningwithtoolshandyman.wordpress.com/request-a-quote/\nServing La
+ ke Wylie\, Clover\, York\, Belmont and Cramerton\, SC
+URL:https://runningwithtoolshandyman.wordpress.com/outside-and-yard-mainte
+ nance-checklist/
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Clean the gutters again
+TRIGGER:PT9H
+END:VALARM
+END:VEVENT
+END:VCALENDAR

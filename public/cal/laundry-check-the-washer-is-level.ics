@@ -1,0 +1,28 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Running With Tools Handyman//Home Maintenance//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:laundry-check-the-washer-is-level@runningwithtools
+DTSTAMP:20261202T124916Z
+DTSTART;VALUE=DATE:20270109
+DTEND;VALUE=DATE:20270110
+RRULE:FREQ=YEARLY
+SUMMARY:Home maintenance: Check the washer is level
+DESCRIPTION:A washer that walks or bangs during spin wears out faster and 
+ can damage the floor.\n\nHow often: Once a year\nChecklist: https://runnin
+ gwithtoolshandyman.wordpress.com/keeping-up-with-the-laundry-room/\n\nNeed
+  a hand? Running With Tools Handyman\nCall or text: (314) 941-4573\nEmail:
+  RWThandy@gmail.com\nFree quote: https://runningwithtoolshandyman.wordpres
+ s.com/request-a-quote/\nServing Lake Wylie\, Clover\, York\, Belmont and C
+ ramerton\, SC
+URL:https://runningwithtoolshandyman.wordpress.com/keeping-up-with-the-lau
+ ndry-room/
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Check the washer is level
+TRIGGER:PT9H
+END:VALARM
+END:VEVENT
+END:VCALENDAR

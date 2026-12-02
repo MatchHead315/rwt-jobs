@@ -1,0 +1,29 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Running With Tools Handyman//Home Maintenance//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:bathroom-check-the-caulk-around-the-tub-shower-and-sink@runningwithtoo
+ ls
+DTSTAMP:20261202T124916Z
+DTSTART;VALUE=DATE:20270102
+DTEND;VALUE=DATE:20270103
+RRULE:FREQ=MONTHLY;INTERVAL=3
+SUMMARY:Home maintenance: Check the caulk around the tub\, shower and sink
+DESCRIPTION:Cracked or peeling caulk lets water behind the tile and into t
+ he wall.\n\nHow often: Every 3 months\nChecklist: https://runningwithtools
+ handyman.wordpress.com/keeping-up-with-the-bathroom-maintenance-checklist/
+ \n\nNeed a hand? Running With Tools Handyman\nCall or text: (314) 941-4573
+ \nEmail: RWThandy@gmail.com\nFree quote: https://runningwithtoolshandyman.
+ wordpress.com/request-a-quote/\nServing Lake Wylie\, Clover\, York\, Belmo
+ nt and Cramerton\, SC
+URL:https://runningwithtoolshandyman.wordpress.com/keeping-up-with-the-bat
+ hroom-maintenance-checklist/
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Check the caulk around the tub\, shower and sink
+TRIGGER:PT9H
+END:VALARM
+END:VEVENT
+END:VCALENDAR

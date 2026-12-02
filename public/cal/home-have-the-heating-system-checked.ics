@@ -1,0 +1,28 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Running With Tools Handyman//Home Maintenance//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:home-have-the-heating-system-checked@runningwithtools
+DTSTAMP:20261202T124916Z
+DTSTART;VALUE=DATE:20271002
+DTEND;VALUE=DATE:20271003
+RRULE:FREQ=YEARLY
+SUMMARY:Home maintenance: Have the heating system checked
+DESCRIPTION:Do it before the first cold snap.\n\nHow often: Every fall\nCh
+ ecklist: https://runningwithtoolshandyman.wordpress.com/the-ultimate-home-
+ maintenance-checklist-a-comprehensive-guide-to-keeping-your-home-in-top-sh
+ ape/\n\nNeed a hand? Running With Tools Handyman\nCall or text: (314) 941-
+ 4573\nEmail: RWThandy@gmail.com\nFree quote: https://runningwithtoolshandy
+ man.wordpress.com/request-a-quote/\nServing Lake Wylie\, Clover\, York\, B
+ elmont and Cramerton\, SC
+URL:https://runningwithtoolshandyman.wordpress.com/the-ultimate-home-maint
+ enance-checklist-a-comprehensive-guide-to-keeping-your-home-in-top-shape/
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Have the heating system checked
+TRIGGER:PT9H
+END:VALARM
+END:VEVENT
+END:VCALENDAR

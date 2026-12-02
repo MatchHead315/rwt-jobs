@@ -1,0 +1,28 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Running With Tools Handyman//Home Maintenance//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:outside-check-the-weatherstripping-on-exterior-doors@runningwithtools
+DTSTAMP:20261202T124916Z
+DTSTART;VALUE=DATE:20271002
+DTEND;VALUE=DATE:20271003
+RRULE:FREQ=YEARLY
+SUMMARY:Home maintenance: Check the weatherstripping on exterior doors
+DESCRIPTION:If you can see daylight around a closed door\, it needs replac
+ ing.\n\nHow often: Every fall\nChecklist: https://runningwithtoolshandyman
+ .wordpress.com/outside-and-yard-maintenance-checklist/\n\nNeed a hand? Run
+ ning With Tools Handyman\nCall or text: (314) 941-4573\nEmail: RWThandy@gm
+ ail.com\nFree quote: https://runningwithtoolshandyman.wordpress.com/reques
+ t-a-quote/\nServing Lake Wylie\, Clover\, York\, Belmont and Cramerton\, S
+ C
+URL:https://runningwithtoolshandyman.wordpress.com/outside-and-yard-mainte
+ nance-checklist/
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Check the weatherstripping on exterior doors
+TRIGGER:PT9H
+END:VALARM
+END:VEVENT
+END:VCALENDAR

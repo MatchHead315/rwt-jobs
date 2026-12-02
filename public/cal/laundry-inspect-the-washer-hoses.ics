@@ -1,0 +1,28 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Running With Tools Handyman//Home Maintenance//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:laundry-inspect-the-washer-hoses@runningwithtools
+DTSTAMP:20261202T124916Z
+DTSTART;VALUE=DATE:20270109
+DTEND;VALUE=DATE:20270110
+RRULE:FREQ=YEARLY
+SUMMARY:Home maintenance: Inspect the washer hoses
+DESCRIPTION:Look for bulges\, cracks or rust at the ends. Replace rubber h
+ oses every 5 years with braided stainless steel.\n\nHow often: Once a year
+ \nChecklist: https://runningwithtoolshandyman.wordpress.com/keeping-up-wit
+ h-the-laundry-room/\n\nNeed a hand? Running With Tools Handyman\nCall or t
+ ext: (314) 941-4573\nEmail: RWThandy@gmail.com\nFree quote: https://runnin
+ gwithtoolshandyman.wordpress.com/request-a-quote/\nServing Lake Wylie\, Cl
+ over\, York\, Belmont and Cramerton\, SC
+URL:https://runningwithtoolshandyman.wordpress.com/keeping-up-with-the-lau
+ ndry-room/
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Inspect the washer hoses
+TRIGGER:PT9H
+END:VALARM
+END:VEVENT
+END:VCALENDAR

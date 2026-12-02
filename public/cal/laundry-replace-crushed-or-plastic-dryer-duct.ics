@@ -1,0 +1,28 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Running With Tools Handyman//Home Maintenance//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:laundry-replace-crushed-or-plastic-dryer-duct@runningwithtools
+DTSTAMP:20261202T124916Z
+DTSTART;VALUE=DATE:20270109
+DTEND;VALUE=DATE:20270110
+RRULE:FREQ=YEARLY
+SUMMARY:Home maintenance: Replace crushed or plastic dryer duct
+DESCRIPTION:Use rigid or semi-rigid metal duct. Plastic and foil accordion
+  duct is a fire hazard.\n\nHow often: Once a year\nChecklist: https://runn
+ ingwithtoolshandyman.wordpress.com/keeping-up-with-the-laundry-room/\n\nNe
+ ed a hand? Running With Tools Handyman\nCall or text: (314) 941-4573\nEmai
+ l: RWThandy@gmail.com\nFree quote: https://runningwithtoolshandyman.wordpr
+ ess.com/request-a-quote/\nServing Lake Wylie\, Clover\, York\, Belmont and
+  Cramerton\, SC
+URL:https://runningwithtoolshandyman.wordpress.com/keeping-up-with-the-lau
+ ndry-room/
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Replace crushed or plastic dryer duct
+TRIGGER:PT9H
+END:VALARM
+END:VEVENT
+END:VCALENDAR

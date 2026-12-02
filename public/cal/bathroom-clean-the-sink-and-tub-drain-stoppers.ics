@@ -1,0 +1,28 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Running With Tools Handyman//Home Maintenance//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:bathroom-clean-the-sink-and-tub-drain-stoppers@runningwithtools
+DTSTAMP:20261202T124916Z
+DTSTART;VALUE=DATE:20261205
+DTEND;VALUE=DATE:20261206
+RRULE:FREQ=MONTHLY;BYDAY=1SA
+SUMMARY:Home maintenance: Clean the sink and tub drain stoppers
+DESCRIPTION:Pull the hair out before it becomes a clog. Skip chemical drai
+ n cleaners.\n\nHow often: Every month\nChecklist: https://runningwithtools
+ handyman.wordpress.com/keeping-up-with-the-bathroom-maintenance-checklist/
+ \n\nNeed a hand? Running With Tools Handyman\nCall or text: (314) 941-4573
+ \nEmail: RWThandy@gmail.com\nFree quote: https://runningwithtoolshandyman.
+ wordpress.com/request-a-quote/\nServing Lake Wylie\, Clover\, York\, Belmo
+ nt and Cramerton\, SC
+URL:https://runningwithtoolshandyman.wordpress.com/keeping-up-with-the-bat
+ hroom-maintenance-checklist/
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Clean the sink and tub drain stoppers
+TRIGGER:PT9H
+END:VALARM
+END:VEVENT
+END:VCALENDAR

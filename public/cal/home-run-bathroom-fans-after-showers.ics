@@ -1,0 +1,28 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Running With Tools Handyman//Home Maintenance//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:home-run-bathroom-fans-after-showers@runningwithtools
+DTSTAMP:20261202T124916Z
+DTSTART;VALUE=DATE:20261205
+DTEND;VALUE=DATE:20261206
+RRULE:FREQ=MONTHLY;BYDAY=1SA
+SUMMARY:Home maintenance: Run bathroom fans after showers
+DESCRIPTION:Humidity is what causes mold around here.\n\nHow often: Every 
+ month\nChecklist: https://runningwithtoolshandyman.wordpress.com/the-ultim
+ ate-home-maintenance-checklist-a-comprehensive-guide-to-keeping-your-home-
+ in-top-shape/\n\nNeed a hand? Running With Tools Handyman\nCall or text: (
+ 314) 941-4573\nEmail: RWThandy@gmail.com\nFree quote: https://runningwitht
+ oolshandyman.wordpress.com/request-a-quote/\nServing Lake Wylie\, Clover\,
+  York\, Belmont and Cramerton\, SC
+URL:https://runningwithtoolshandyman.wordpress.com/the-ultimate-home-maint
+ enance-checklist-a-comprehensive-guide-to-keeping-your-home-in-top-shape/
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Run bathroom fans after showers
+TRIGGER:PT9H
+END:VALARM
+END:VEVENT
+END:VCALENDAR

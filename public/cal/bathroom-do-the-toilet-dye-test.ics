@@ -1,0 +1,29 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Running With Tools Handyman//Home Maintenance//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:bathroom-do-the-toilet-dye-test@runningwithtools
+DTSTAMP:20261202T124916Z
+DTSTART;VALUE=DATE:20270102
+DTEND;VALUE=DATE:20270103
+RRULE:FREQ=MONTHLY;INTERVAL=3
+SUMMARY:Home maintenance: Do the toilet dye test
+DESCRIPTION:Put a few drops of food coloring in the tank. If color shows u
+ p in the bowl within 15 minutes without flushing\, the flapper is leaking.
+ \n\nHow often: Every 3 months\nChecklist: https://runningwithtoolshandyman
+ .wordpress.com/keeping-up-with-the-bathroom-maintenance-checklist/\n\nNeed
+  a hand? Running With Tools Handyman\nCall or text: (314) 941-4573\nEmail:
+  RWThandy@gmail.com\nFree quote: https://runningwithtoolshandyman.wordpres
+ s.com/request-a-quote/\nServing Lake Wylie\, Clover\, York\, Belmont and C
+ ramerton\, SC
+URL:https://runningwithtoolshandyman.wordpress.com/keeping-up-with-the-bat
+ hroom-maintenance-checklist/
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Do the toilet dye test
+TRIGGER:PT9H
+END:VALARM
+END:VEVENT
+END:VCALENDAR

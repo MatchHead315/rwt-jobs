@@ -1,0 +1,28 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Running With Tools Handyman//Home Maintenance//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:bathroom-clean-the-exhaust-fan-cover@runningwithtools
+DTSTAMP:20261202T124916Z
+DTSTART;VALUE=DATE:20270102
+DTEND;VALUE=DATE:20270103
+RRULE:FREQ=MONTHLY;INTERVAL=3
+SUMMARY:Home maintenance: Clean the exhaust fan cover
+DESCRIPTION:A dusty fan moves less air\, so moisture hangs around longer.\
+ n\nHow often: Every 3 months\nChecklist: https://runningwithtoolshandyman.
+ wordpress.com/keeping-up-with-the-bathroom-maintenance-checklist/\n\nNeed 
+ a hand? Running With Tools Handyman\nCall or text: (314) 941-4573\nEmail: 
+ RWThandy@gmail.com\nFree quote: https://runningwithtoolshandyman.wordpress
+ .com/request-a-quote/\nServing Lake Wylie\, Clover\, York\, Belmont and Cr
+ amerton\, SC
+URL:https://runningwithtoolshandyman.wordpress.com/keeping-up-with-the-bat
+ hroom-maintenance-checklist/
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Clean the exhaust fan cover
+TRIGGER:PT9H
+END:VALARM
+END:VEVENT
+END:VCALENDAR

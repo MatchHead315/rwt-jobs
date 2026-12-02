@@ -1,0 +1,28 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Running With Tools Handyman//Home Maintenance//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:outside-clean-the-gutters-and-downspouts@runningwithtools
+DTSTAMP:20261202T124916Z
+DTSTART;VALUE=DATE:20270320
+DTEND;VALUE=DATE:20270321
+RRULE:FREQ=YEARLY
+SUMMARY:Home maintenance: Clean the gutters and downspouts
+DESCRIPTION:Pine needles and pollen clog them fast. Overflowing gutters so
+ ak the foundation and rot the fascia.\n\nHow often: Every spring\nChecklis
+ t: https://runningwithtoolshandyman.wordpress.com/outside-and-yard-mainten
+ ance-checklist/\n\nNeed a hand? Running With Tools Handyman\nCall or text:
+  (314) 941-4573\nEmail: RWThandy@gmail.com\nFree quote: https://runningwit
+ htoolshandyman.wordpress.com/request-a-quote/\nServing Lake Wylie\, Clover
+ \, York\, Belmont and Cramerton\, SC
+URL:https://runningwithtoolshandyman.wordpress.com/outside-and-yard-mainte
+ nance-checklist/
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Clean the gutters and downspouts
+TRIGGER:PT9H
+END:VALARM
+END:VEVENT
+END:VCALENDAR

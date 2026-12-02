@@ -1,0 +1,27 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Running With Tools Handyman//Home Maintenance//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:laundry-run-a-washer-cleaning-cycle@runningwithtools
+DTSTAMP:20261202T124916Z
+DTSTART;VALUE=DATE:20270102
+DTEND;VALUE=DATE:20270103
+RRULE:FREQ=MONTHLY;INTERVAL=3
+SUMMARY:Home maintenance: Run a washer cleaning cycle
+DESCRIPTION:Use a washer cleaner tablet or the machine's clean cycle.\n\nH
+ ow often: Every 3 months\nChecklist: https://runningwithtoolshandyman.word
+ press.com/keeping-up-with-the-laundry-room/\n\nNeed a hand? Running With T
+ ools Handyman\nCall or text: (314) 941-4573\nEmail: RWThandy@gmail.com\nFr
+ ee quote: https://runningwithtoolshandyman.wordpress.com/request-a-quote/\
+ nServing Lake Wylie\, Clover\, York\, Belmont and Cramerton\, SC
+URL:https://runningwithtoolshandyman.wordpress.com/keeping-up-with-the-lau
+ ndry-room/
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Run a washer cleaning cycle
+TRIGGER:PT9H
+END:VALARM
+END:VEVENT
+END:VCALENDAR
