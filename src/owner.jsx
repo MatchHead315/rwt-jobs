@@ -146,10 +146,14 @@ export function Dashboard() {
   const [err, setErr] = useState('');
   const [filter, setFilter] = useState('open');
   const [search, setSearch] = useState('');
+  const [showAll, setShowAll] = useState(false);
   useEffect(() => {
     (async () => {
       try {
-        const data = await q(sb.from('requests').select('id, number, status, urgency, work_types, description, created_at, updated_at, customers(name, phone), properties(address, town)').order('created_at', { ascending: false }).limit(500));
+        const data = await q(sb.from('requests').select(`id, number, status, urgency, work_types, description, created_at, updated_at, customers(name, phone), properties(address, town),
+          assignments(status, visit_status, visit_date, visit_window, subcontractors(name)),
+          jobs(status, scheduled_start, subcontractors(name)),
+          invoices(status, invoice_totals(total, paid))`).order('created_at', { ascending: false }).limit(500));
         setRows(data);
         // keep the app address current so links in owner emails work
         const s = await q(sb.from('settings').select('app_url').eq('id', 1).single());
@@ -158,27 +162,107 @@ export function Dashboard() {
     })();
   }, []);
   const counts = useMemo(() => Object.fromEntries(FILTERS.map(([k, , st]) => [k, (rows || []).filter((r) => st.includes(r.status)).length])), [rows]);
+  const board = useMemo(() => buildBoard(rows || []), [rows]);
   const shown = (rows || []).filter((r) => FILTERS.find((f) => f[0] === filter)[2].includes(r.status))
     .filter((r) => !search || JSON.stringify([r.number, r.customers?.name, r.customers?.phone, r.properties?.address, r.description]).toLowerCase().includes(search.toLowerCase()));
+  const where = (r) => `${r.properties?.address || ''}${r.properties?.town ? ', ' + r.properties.town : ''}`;
   return (
     <Page>
-      <div className="spread"><h1>Jobs</h1><a className="btn sm" href="#/new">+ New request</a></div>
+      <div className="spread"><h1 style={{ margin: 0 }}>Today</h1><a className="btn" href="#/new">+ New request</a></div>
       {err && <div className="err">{err}</div>}
-      <ReviewQueue />
-      <div className="tabs">{FILTERS.map(([k, label]) => <button key={k} className={'btn sm' + (filter === k ? '' : ' alt')} onClick={() => setFilter(k)}>{label} ({counts[k] || 0})</button>)}</div>
-      <input placeholder="Search name, phone, address, job #" value={search} onChange={(e) => setSearch(e.target.value)} style={{ marginBottom: 12 }} />
-      {!rows ? <p>Loading…</p> : !shown.length ? <p className="muted">Nothing here.</p> : (
-        <div className="list">{shown.map((r) => (
-          <a key={r.id} className="req" href={`#/request/${r.id}`}>
-            <div className="spread"><strong>#{r.number} · {r.customers?.name}</strong>
-              <span>{/emergency/i.test(r.urgency || '') && <span className="badge urgent">Emergency</span>} <span className="badge">{STATUS_LABEL[r.status]}</span></span></div>
-            <div className="small">{r.properties?.address}{r.properties?.town ? ', ' + r.properties.town : ''} · {(r.work_types || []).join(', ')}</div>
-            <div className="small muted">{(r.description || '').slice(0, 140)}{(r.description || '').length > 140 ? '…' : ''}</div>
-            <div className="small muted">Received {fmtDateTime(r.created_at)}</div>
-          </a>))}</div>)}
+      {!rows ? <p>Loading…</p> : (<>
+        <div className="tiles">
+          <a className="tile dark" href="#/" onClick={(e) => { e.preventDefault(); document.getElementById('do')?.scrollIntoView({ behavior: 'smooth' }); }}><span className="tnum">{board.doNow.length}</span><span className="tcap">Do now</span></a>
+          <a className="tile" href="#/" onClick={(e) => { e.preventDefault(); document.getElementById('waiting')?.scrollIntoView({ behavior: 'smooth' }); }}><span className="tnum">{board.waiting.length}</span><span className="tcap">Waiting on others</span></a>
+          <a className="tile" href="#/" onClick={(e) => { e.preventDefault(); document.getElementById('coming')?.scrollIntoView({ behavior: 'smooth' }); }}><span className="tnum">{board.coming.length}</span><span className="tcap">Next 7 days</span></a>
+          <a className="tile" href="#/" onClick={(e) => { e.preventDefault(); document.getElementById('waiting')?.scrollIntoView({ behavior: 'smooth' }); }}><span className="tnum">{fmt$(board.owed).replace('.00', '')}</span><span className="tcap">Money owed</span></a>
+        </div>
+        <ReviewQueue />
+        <h2 id="do" className="bighead">Do now</h2>
+        {!board.doNow.length && <div className="bigcard quiet">You're all caught up.</div>}
+        {board.doNow.map(({ r, what, btn }) => (
+          <a key={r.id} className="bigcard" href={`#/request/${r.id}`}>
+            <div className="bigmain">
+              <div className="bigwhat">{what}{/emergency/i.test(r.urgency || '') && <span className="badge urgent" style={{ marginLeft: 8 }}>Emergency</span>}</div>
+              <div className="bigwho">#{r.number} · {r.customers?.name}</div>
+              <div className="small muted">{where(r)}{(r.work_types || []).length ? ' · ' + r.work_types.join(', ') : ''}</div>
+            </div>
+            <span className="btn bigbtn">{btn} →</span>
+          </a>))}
+        <h2 id="coming" className="bighead">Next 7 days</h2>
+        {!board.coming.length && <div className="bigcard quiet">Nothing scheduled this week.</div>}
+        {board.coming.map((c, k) => (
+          <a key={k} className="bigcard thin" href={`#/request/${c.r.id}`}>
+            <div className="bigmain"><div className="bigwho">{c.when}</div><div>{c.label} · #{c.r.number} {c.r.customers?.name} · {where(c.r)}</div></div>
+          </a>))}
+        <h2 id="waiting" className="bighead">Waiting on others</h2>
+        {!board.waiting.length && <div className="bigcard quiet">Nothing waiting.</div>}
+        {board.waiting.map(({ r, what }) => (
+          <a key={r.id} className="bigcard thin" href={`#/request/${r.id}`}>
+            <div className="bigmain"><div><strong>{what}</strong></div><div className="small muted">#{r.number} · {r.customers?.name} · {where(r)}</div></div>
+          </a>))}
+        <div className="btns" style={{ marginTop: 28 }}><button className="btn alt" onClick={() => setShowAll(!showAll)}>{showAll ? 'Hide all jobs' : `All jobs (${rows.length})`}</button></div>
+        {showAll && (<div style={{ marginTop: 14 }}>
+          <div className="tabs">{FILTERS.map(([k, label]) => <button key={k} className={'btn sm' + (filter === k ? '' : ' alt')} onClick={() => setFilter(k)}>{label} ({counts[k] || 0})</button>)}</div>
+          <input placeholder="Search name, phone, address, job #" value={search} onChange={(e) => setSearch(e.target.value)} style={{ marginBottom: 12 }} />
+          {!shown.length ? <p className="muted">Nothing here.</p> : (
+            <div className="list">{shown.map((r) => (
+              <a key={r.id} className="req" href={`#/request/${r.id}`}>
+                <div className="spread"><strong>#{r.number} · {r.customers?.name}</strong><span className="badge">{STATUS_LABEL[r.status]}</span></div>
+                <div className="small">{where(r)} · {(r.work_types || []).join(', ')}</div>
+                <div className="small muted">Received {fmtDateTime(r.created_at)}</div>
+              </a>))}</div>)}
+        </div>)}
+      </>)}
       <p className="small muted" style={{ marginTop: 30 }}>Customer quote form: <a href="#/quote">{link('/quote')}</a></p>
     </Page>
   );
+}
+
+// Sort every open job into "do now", "waiting" and "coming up".
+function buildBoard(rows) {
+  const doNow = [], waiting = [], coming = [];
+  let owed = 0;
+  const now = Date.now(), week = now + 7 * 864e5;
+  const one = (x) => (Array.isArray(x) ? x[0] : x) || {};
+  for (const r of rows) {
+    const asg = (r.assignments || []).filter((a) => !['declined', 'withdrawn'].includes(a.status));
+    const sub = (a) => a?.subcontractors?.name || 'the sub';
+    const visitReq = asg.find((a) => a.visit_status === 'requested');
+    const visitPick = asg.find((a) => a.visit_status === 'customer_choosing');
+    const unpaid = (r.invoices || []).filter((v) => !['draft', 'void', 'paid'].includes(v.status)).reduce((t, v) => t + Math.max(Number(one(v.invoice_totals).total || 0) - Number(one(v.invoice_totals).paid || 0), 0), 0);
+    owed += unpaid;
+    switch (r.status) {
+      case 'new': doNow.push({ r, what: 'New request — look it over', btn: 'Review' }); break;
+      case 'assigned':
+        if (visitReq) doNow.push({ r, what: `${sub(visitReq)} wants to see it — pick a visit time`, btn: 'Set visit' });
+        else if (visitPick) waiting.push({ r, what: 'Customer picking an estimate visit time' });
+        else waiting.push({ r, what: `Waiting on ${asg.map(sub).join(', ') || 'a sub'} for a price` });
+        break;
+      case 'priced': doNow.push({ r, what: 'Price is in — send the estimate', btn: 'Send estimate' }); break;
+      case 'estimate_sent': waiting.push({ r, what: 'Customer reviewing the estimate' }); break;
+      case 'approved': doNow.push({ r, what: 'Signed! Schedule the job', btn: 'Schedule' }); break;
+      case 'completed': doNow.push({ r, what: 'Work done — send the invoice', btn: 'Invoice' }); break;
+      case 'invoiced': if (unpaid > 0) waiting.push({ r, what: `Waiting on payment — ${fmt$(unpaid)}` }); break;
+      default: break;
+    }
+    for (const a of asg) {
+      if (a.visit_status === 'confirmed' && a.visit_date) {
+        const t = new Date(a.visit_date + 'T12:00:00').getTime();
+        if (t >= now - 864e5 && t <= week) coming.push({ r, t, when: `${fmtDate(a.visit_date)}${a.visit_window ? ', ' + a.visit_window : ''}`, label: `Estimate visit (${sub(a)})` });
+      }
+    }
+    for (const j of r.jobs || []) {
+      if (['scheduled', 'in_progress'].includes(j.status) && j.scheduled_start) {
+        const t = new Date(j.scheduled_start).getTime();
+        if (t >= now - 864e5 && t <= week) coming.push({ r, t, when: fmtDateTime(j.scheduled_start), label: `Job${j.subcontractors?.name ? ' (' + j.subcontractors.name + ')' : ''}` });
+      }
+    }
+  }
+  const urgentFirst = (x, y) => (/emergency/i.test(y.r.urgency || '') - /emergency/i.test(x.r.urgency || '')) || x.r.created_at.localeCompare(y.r.created_at);
+  doNow.sort(urgentFirst);
+  coming.sort((x, y) => x.t - y.t);
+  return { doNow, waiting, coming, owed };
 }
 
 // ---------------- Review requests (a day after a job is completed) ----------------
@@ -875,8 +959,12 @@ export function Subs() {
               <td className="hide-sm">{s.trades}</td>
               <td><a href={telHref(s.phone)}>{s.phone}</a></td>
               <td className="hide-sm">{s.insurance_expires ? <span className={soon(s.insurance_expires) ? 'badge urgent' : ''}>{fmtDate(s.insurance_expires)}</span> : <span className="muted">not on file</span>}</td>
-              <td><button className="link" onClick={() => setF({ ...blankSub, ...s })}>Edit</button></td>
+              <td className="num">
+                {s.portal_token && s.active && s.phone && <a className="btn sm" href={smsHref(s.phone, `Hi ${first(s.name)}, here's your Running With Tools job board. Save it to your home screen — every job we send you shows up here: ${link('/sub/' + s.portal_token)}`)}>Text dashboard link</a>}{' '}
+                {s.portal_token && <a className="btn sm alt" href={`#/sub/${s.portal_token}`} target="_blank" rel="noreferrer">View</a>}{' '}
+                <button className="link" onClick={() => setF({ ...blankSub, ...s })}>Edit</button></td>
             </tr>))}</tbody></table>)}
+      <p className="small muted">Each sub has one permanent dashboard link showing every job you've sent them. Turning a sub off also turns off their dashboard.</p>
       <p className="small muted" style={{ marginTop: 20 }}>Keep each sub's SC registration and certificate of insurance on file before sending them to a customer's home.</p>
     </Page>
   );

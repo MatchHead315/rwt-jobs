@@ -257,6 +257,45 @@ function SubVisitCard({ token, d, reload }) {
   );
 }
 
+// ================= Sub dashboard (one permanent link per sub) =================
+export function SubHome({ token }) {
+  const [s, reload] = useLoad(() => portal('sub_home', { token }), [token]);
+  if (s.loading && !s.data) return <Shell title="My jobs">Loading…</Shell>;
+  if (s.error) return <Shell title="My jobs"><div className="err">{s.error}</div></Shell>;
+  const d = s.data;
+  const where = (x) => `${x.address || ''}${x.town ? ', ' + x.town : ''}`;
+  const Card = ({ href, what, x, btn, quiet }) => (
+    <a className={'bigcard' + (quiet ? ' thin' : '')} href={href}>
+      <div className="bigmain"><div className="bigwhat">{what}</div><div className="bigwho">Job #{x.number}{x.work ? ' · ' + x.work : ''}</div><div className="small muted">{where(x)}</div></div>
+      {btn && <span className="btn bigbtn">{btn} →</span>}
+    </a>);
+  const todo = d.to_price.length + d.visits.filter((v) => v.status === 'confirmed').length + d.jobs.length;
+  return (
+    <Shell title="My jobs" narrow={false}>
+      <div className="spread"><h1 style={{ margin: 0 }}>Hi {String(d.sub.name || '').split(' ')[0]}</h1><button className="btn alt sm" onClick={reload}>Refresh</button></div>
+      <div className="tiles">
+        <div className="tile dark"><span className="tnum">{d.to_price.length}</span><span className="tcap">To price</span></div>
+        <div className="tile"><span className="tnum">{d.visits.length}</span><span className="tcap">Visits</span></div>
+        <div className="tile"><span className="tnum">{d.jobs.length}</span><span className="tcap">Jobs to do</span></div>
+        <div className="tile"><span className="tnum">{d.done.length}</span><span className="tcap">Done (2 wks)</span></div>
+      </div>
+      {!todo && !d.visits.length && <div className="bigcard quiet" style={{ marginTop: 20 }}>Nothing waiting on you right now. New jobs from {d.business.name} show up here.</div>}
+      {d.to_price.length > 0 && <h2 className="bighead">Price these</h2>}
+      {d.to_price.map((x) => <Card key={x.token} href={`#/s/${x.token}`} x={x} what={/emergency/i.test(x.urgency || '') ? 'Urgent — needs a price' : 'Needs your price'} btn="Price it" />)}
+      {d.visits.length > 0 && <h2 className="bighead">Estimate visits</h2>}
+      {d.visits.map((x) => <Card key={x.token} href={`#/s/${x.token}`} x={x}
+        what={x.status === 'confirmed' ? `Visit: ${fmtVisit(x.date, x.window)}` : 'Visit time being confirmed'} btn={x.status === 'confirmed' ? 'Open' : null} quiet={x.status !== 'confirmed'} />)}
+      {d.jobs.length > 0 && <h2 className="bighead">Your jobs</h2>}
+      {d.jobs.map((x) => <Card key={x.token} href={`#/w/${x.token}`} x={x} what={x.status === 'in_progress' ? 'In progress' : x.start ? fmtDateTime(x.start) : 'Date to be set'} btn="Work order" />)}
+      {d.priced.length > 0 && <h2 className="bighead">Waiting on the office</h2>}
+      {d.priced.map((x) => <Card key={x.token} href={`#/s/${x.token}`} x={x} what="Price sent — waiting on the customer" quiet />)}
+      {d.done.length > 0 && <h2 className="bighead">Done lately</h2>}
+      {d.done.map((x) => <Card key={x.token} href={`#/w/${x.token}`} x={x} what={`Completed ${fmtDate(x.completed_at)}`} quiet />)}
+      <p className="small muted" style={{ marginTop: 24 }}>Tip: add this page to your phone's home screen. Questions? Call the office at <a href={telHref(d.business.phone)}>{d.business.phone}</a>.</p>
+    </Shell>
+  );
+}
+
 // ================= Customer job tracker =================
 const TRACK_STEPS = [
   ['received', 'Request received'], ['preparing', 'Preparing your estimate'], ['estimate_ready', 'Estimate ready'],

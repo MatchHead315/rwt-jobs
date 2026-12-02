@@ -500,6 +500,34 @@ async function trackPickVisit(token: string, b: Record<string, unknown>) {
   return json({ ok: true });
 }
 
+// ---------- sub's own dashboard (one permanent link per sub) ----------
+async function subHome(token: string) {
+  if (!/^[a-f0-9]{30,64}$/.test(token)) return fail("This link isn't active. Please ask the office for a new one.", 404);
+  const { data: sub } = await db.from("subcontractors").select("id, name, active").eq("portal_token", token).maybeSingle();
+  if (!sub || sub.active === false) return fail("This link isn't active. Please ask the office for a new one.", 404);
+  const { data: asg } = await db.from("assignments")
+    .select("token, status, visit_status, visit_date, visit_window, created_at, requests(number, status, work_types, urgency, properties(address, town))")
+    .eq("sub_id", sub.id).not("status", "in", "(withdrawn,declined)").order("created_at", { ascending: false }).limit(60);
+  const { data: jobs } = await db.from("jobs")
+    .select("token, status, scheduled_start, scheduled_end, completed_at, requests(number, work_types, properties(address, town))")
+    .eq("sub_id", sub.id).neq("status", "cancelled").order("scheduled_start", { ascending: true }).limit(60);
+  const s = await settings();
+  // deno-lint-ignore no-explicit-any
+  const place = (r: any) => ({ number: r?.number, work: (r?.work_types || []).join(", "), urgency: r?.urgency, address: r?.properties?.address, town: r?.properties?.town });
+  const open = (asg ?? []).filter((a) => ["sent", "viewed"].includes(a.status) && !["cancelled", "closed", "paid"].includes((a.requests as { status?: string })?.status ?? ""));
+  const since = Date.now() - 14 * 864e5;
+  return json({
+    business: { name: s.business_name, phone: s.business_phone },
+    sub: { name: sub.name },
+    to_price: open.filter((a) => !a.visit_status || a.visit_status === "done").map((a) => ({ token: a.token, ...place(a.requests) })),
+    visits: (asg ?? []).filter((a) => ["requested", "customer_choosing", "confirmed"].includes(a.visit_status ?? "") && a.status !== "priced")
+      .map((a) => ({ token: a.token, status: a.visit_status, date: a.visit_date, window: a.visit_window, ...place(a.requests) })),
+    priced: (asg ?? []).filter((a) => a.status === "priced" && ["assigned", "priced"].includes((a.requests as { status?: string })?.status ?? "")).slice(0, 10).map((a) => ({ token: a.token, ...place(a.requests) })),
+    jobs: (jobs ?? []).filter((j) => j.status !== "completed").map((j) => ({ token: j.token, status: j.status, start: j.scheduled_start, end: j.scheduled_end, ...place(j.requests) })),
+    done: (jobs ?? []).filter((j) => j.status === "completed" && j.completed_at && Date.parse(j.completed_at) > since).map((j) => ({ token: j.token, completed_at: j.completed_at, ...place(j.requests) })),
+  });
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return fail("Method not allowed", 405);
@@ -525,6 +553,7 @@ Deno.serve(async (req) => {
       case "sub_visit": return await subVisit(token, b);
       case "track_view": return await trackView(token);
       case "track_pick_visit": return await trackPickVisit(token, b);
+      case "sub_home": return await subHome(token);
       default: return fail("Unknown action");
     }
   } catch (err) {

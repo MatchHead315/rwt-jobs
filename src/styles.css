@@ -87,3 +87,20 @@ td.num, th.num { text-align: right; white-space: nowrap; }
 .tstep.now .tdot { border-color: #000; color: #000; box-shadow: 0 0 0 4px #e6e6e6; }
 .tlabel { font-weight: 700; padding-top: 5px; }
 .tstep.todo .tlabel { color: #999; font-weight: 400; }
+
+.tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 18px 0 8px; }
+@media (max-width: 700px) { .tiles { grid-template-columns: 1fr 1fr; } }
+.tile { border: 3px solid #000; padding: 16px 14px; text-decoration: none; display: flex; flex-direction: column; gap: 2px; background: #fff; }
+.tile.dark { background: #000; color: #fff; }
+.tnum { font-size: 2.6rem; font-weight: 900; line-height: 1; }
+.tcap { font-size: .95rem; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; }
+.bighead { font-size: 1.5rem; font-weight: 900; margin: 30px 0 10px; text-transform: uppercase; letter-spacing: .5px; }
+.bigcard { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; border: 2px solid #000; padding: 16px; margin-bottom: 10px; text-decoration: none; background: #fff; }
+.bigcard:hover { background: #f6f6f6; }
+.bigcard.thin { border-width: 1px; border-color: #bbb; padding: 12px 16px; }
+.bigcard.quiet { border-style: dashed; border-color: #bbb; color: #666; }
+.bigmain { flex: 1 1 260px; min-width: 0; }
+.bigwhat { font-size: 1.25rem; font-weight: 800; line-height: 1.2; }
+.bigwho { font-size: 1.05rem; font-weight: 700; margin-top: 4px; }
+.bigbtn { font-size: 1.05rem; padding: 14px 22px; white-space: nowrap; }
+@media (max-width: 560px) { .bigbtn { width: 100%; } }
