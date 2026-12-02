@@ -9,12 +9,14 @@ import { MediaGrid } from './public.jsx';
 import { SpotMap, navUrl, crowMiles } from './map.jsx';
 
 // ---------------- shared bits ----------------
+const SITE_URL = 'https://runningwithtoolshandyman.com/';
+const LOGO_URL = 'https://runningwithtoolshandyman.com/wp-content/uploads/2023/01/my-project-12.png?w=96';
 function OwnerBar() {
   const h = window.location.hash;
   const on = (p) => (p === '/' ? h === '' || h === '#/' || h.startsWith('#/request') : h.startsWith('#' + p)) ? 'on' : '';
   return (
     <div className="bar noprint">
-      <a className="brand" href="#/">Running With Tools<small>Jobs</small></a>
+      <a className="brand brandlink" href={SITE_URL} title="Back to runningwithtoolshandyman.com"><img src={LOGO_URL} alt="" className="brandlogo" /><span>Running With Tools<small>Jobs · back to website</small></span></a>
       <div className="nav">
         <a className={on('/')} href="#/">Jobs</a>
         <a className={on('/new')} href="#/new">+ New</a>
@@ -78,7 +80,7 @@ export function Login() {
   };
   return (
     <>
-      <div className="bar"><div className="brand">Running With Tools<small>Office sign in</small></div></div>
+      <div className="bar"><a className="brand brandlink" href={SITE_URL} title="Back to runningwithtoolshandyman.com"><img src={LOGO_URL} alt="" className="brandlogo" /><span>Running With Tools<small>Office sign in</small></span></a></div>
       <div className="wrap narrow">
         <h1>Sign in</h1>
         <button className="btn" style={{ width: '100%', marginBottom: 18 }} onClick={async () => {
