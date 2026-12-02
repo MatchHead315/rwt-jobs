@@ -73,6 +73,12 @@ export function Login() {
       <div className="bar"><div className="brand">Running With Tools<small>Office sign in</small></div></div>
       <div className="wrap narrow">
         <h1>Sign in</h1>
+        <button className="btn" style={{ width: '100%', marginBottom: 18 }} onClick={async () => {
+          setErr('');
+          const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: appBase() } });
+          if (error) setErr(/provider is not enabled/i.test(error.message) ? 'Google sign-in isn\'t switched on yet in Supabase.' : error.message);
+        }}>Continue with Google</button>
+        <p className="small muted" style={{ textAlign: 'center' }}>or</p>
         <div className="tabs">
           <button className={'btn sm' + (mode === 'password' ? '' : ' alt')} onClick={() => { setMode('password'); setErr(''); }}>Password</button>
           <button className={'btn sm' + (mode === 'link' ? '' : ' alt')} onClick={() => { setMode('link'); setErr(''); }}>Email me a link</button>
