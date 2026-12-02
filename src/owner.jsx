@@ -649,13 +649,25 @@ function SubsSection({ req, subs, settings, reload }) {
   const [busy, setBusy] = useState(false);
   const p = req.properties || {};
   const spot = p.pin_lat != null ? { lat: p.pin_lat, lng: p.pin_lng } : p.lat != null ? { lat: p.lat, lng: p.lng } : null;
-  const assign = async () => {
-    if (!subId) return;
+  const picked = subs.find((s) => s.id === subId);
+  const pitch = (s, url) => `Hi ${first(s.name)}, new job for pricing from ${settings.business_name}: #${req.number}, ${(req.work_types || []).join(', ') || 'handyman work'} in ${req.properties?.town || 'the area'}.${msg ? ' Note: ' + msg : ''} Details and price form: ${url}`;
+  // Create the sub's link, then open a text or email to them right away.
+  const assign = async (how) => {
+    if (!picked) return;
     setBusy(true);
-    const a = await q(sb.from('assignments').insert({ request_id: req.id, sub_id: subId, message: msg || null }).select('id').single());
-    if (req.status === 'new') await sb.from('requests').update({ status: 'assigned' }).eq('id', req.id);
-    await logActivity(req.id, 'Sent to sub for pricing', subs.find((s) => s.id === subId)?.name);
-    setSubId(''); setMsg(''); setBusy(false); reload(); void a;
+    try {
+      const existing = req.assignments.find((x) => x.sub_id === picked.id && !['withdrawn', 'declined'].includes(x.status));
+      const a = existing || await q(sb.from('assignments').insert({ request_id: req.id, sub_id: picked.id, message: msg || null }).select('id, token').single());
+      if (!existing) {
+        if (req.status === 'new') await sb.from('requests').update({ status: 'assigned' }).eq('id', req.id);
+        await logActivity(req.id, 'Sent to sub for pricing', `${picked.name}${how ? ' by ' + how : ''}`);
+      }
+      const url = link(`/s/${a.token}`);
+      if (how === 'text') window.location.href = smsHref(picked.phone, pitch(picked, url));
+      if (how === 'email') window.location.href = mailHref(picked.email, `Job #${req.number} for pricing`, pitch(picked, url));
+      setSubId(''); setMsg('');
+    } catch (x) { window.alert(x.message); }
+    setBusy(false); reload();
   };
   return (
     <div className="card">
@@ -686,7 +698,12 @@ function SubsSection({ req, subs, settings, reload }) {
             <div><label>Send to</label><select value={subId} onChange={(e) => setSubId(e.target.value)}><option value="">Choose a sub…</option>{[...subs].map((s) => ({ s, mi: crowMiles(s.home_lat != null ? { lat: s.home_lat, lng: s.home_lng } : null, spot) })).sort((x, y) => (x.mi ?? 1e9) - (y.mi ?? 1e9)).map(({ s, mi }) => <option key={s.id} value={s.id}>{s.name}{s.trades ? ` (${s.trades})` : ''}{mi != null ? ` · ~${Math.round(mi * 1.25)} mi away` : ''}</option>)}</select></div>
             <div style={{ flex: '2 1 260px' }}><label>Note to the sub (optional)</label><input value={msg} onChange={(e) => setMsg(e.target.value)} placeholder="e.g. Customer is home after 3pm" /></div>
           </div>
-          <div className="btns"><button className="btn sm" disabled={!subId || busy} onClick={assign}>Create sub link</button></div>
+          <div className="btns">
+            {picked?.phone && <button className="btn" disabled={busy} onClick={() => assign('text')}>Text it to {first(picked.name)} →</button>}
+            {picked?.email && <button className={'btn' + (picked?.phone ? ' alt' : '')} disabled={busy} onClick={() => assign('email')}>Email it</button>}
+            <button className="btn sm alt" disabled={!subId || busy} onClick={() => assign(null)}>Just create the link</button>
+          </div>
+          {picked && !picked.phone && !picked.email && <p className="small muted">No phone or email on file for {picked.name}. Add one on the <a href="#/subs">Subs page</a>, or create the link and copy it.</p>}
         </div>) : <p className="muted">Add your subs on the <a href="#/subs">Subs page</a> first.</p>}
       <p className="small muted">Or skip this and write the estimate yourself below.</p>
     </div>
