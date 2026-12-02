@@ -127,3 +127,7 @@ label.btn input[hidden] { display: none; }
 .brandlink { display: flex; align-items: center; gap: 10px; color: inherit; }
 .brandlink small { margin-top: 1px; }
 .brandlogo { width: 40px; height: 40px; border-radius: 50%; background: #fff; object-fit: contain; flex: 0 0 auto; }
+@media print {
+  body.print-scope .wrap > *:not(.scopedoc) { display: none !important; }
+  body.print-scope .scopedoc { border: 0; padding: 0; }
+}

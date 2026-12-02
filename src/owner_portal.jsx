@@ -153,6 +153,65 @@ export function Inspections() {
 
 // ---------------- Review one inspection ----------------
 const SEV = { must_fix: 'Must fix', recommended: 'Recommended', cosmetic: 'Cosmetic' };
+const PRI = { 1: 'Safety hazard', 2: 'Active damage', 3: 'Code / lender / insurance', 4: 'Preventive', 5: 'Cosmetic' };
+const PRI_HINT = { 1: 'Fix before move-in or closing', 2: 'Stop the damage now', 3: 'Likely flagged by a lender, insurer or building official', 4: 'Will get worse or cost more if left', 5: 'Looks only' };
+const priOf = (i) => Number(i.priority) || ({ must_fix: 2, recommended: 4, cosmetic: 5 })[i.severity] || 4;
+const STATE_CODE = {
+  SC: '2021 South Carolina Residential Code (2021 IRC with SC changes) and the NEC as adopted in SC. The 2024 SC codes take over Jan 1, 2027.',
+  NC: '2018 North Carolina Residential Code (based on the 2015 IRC) and the NC Electrical Code (2020 NEC). The 2024 NC code is delayed and not yet in force.',
+};
+function CodeRefs({ refs }) {
+  if (!refs?.length) return null;
+  return (<ul className="small" style={{ margin: '4px 0 0', paddingLeft: 18 }}>{refs.map((r, k) => (
+    <li key={k}><strong>{r.authority}</strong>{r.confidence === 'verify' && <span className="badge" style={{ marginLeft: 6 }}>verify</span>} — {r.requirement}</li>))}</ul>);
+}
+// Plain-text scope of work for the estimate, highest priority first, with code references.
+function scopeText(list, ai) {
+  const lines = [`Scope of work from the home inspection report, highest priority first.`];
+  if (ai?.scope_summary) lines.push('', ai.scope_summary);
+  for (const p of [1, 2, 3, 4, 5]) {
+    const g = list.filter((i) => priOf(i) === p);
+    if (!g.length) continue;
+    lines.push('', `PRIORITY ${p} — ${PRI[p].toUpperCase()}`);
+    g.forEach((i) => {
+      lines.push(`• ${i.title}${i.location ? ' (' + i.location + ')' : ''}: ${i.scope_of_work || i.description}`);
+      (i.code_refs || []).forEach((r) => lines.push(`   Ref: ${r.authority}${r.confidence === 'verify' ? ' (to be confirmed)' : ''} — ${r.requirement}`));
+    });
+  }
+  lines.push('', 'Code references are provided to explain why each repair matters. They are not a legal opinion; the local building official has final say, and permits are pulled where required.');
+  return lines.join('\n');
+}
+
+function ScopeDoc({ insp, items, business }) {
+  const ai = insp.ai_items || {};
+  const p = insp.properties;
+  const chosen = items.filter((i) => i.include);
+  return (
+    <div className="card scopedoc">
+      <div className="spread"><div><h2 style={{ margin: 0 }}>Scope of work</h2><div className="small">{business} · {p.address}{p.town ? ', ' + p.town : ''} · from inspection of {fmtDate(insp.created_at)}</div></div>
+        <button className="btn sm noprint" onClick={() => { document.body.classList.add('print-scope'); window.print(); setTimeout(() => document.body.classList.remove('print-scope'), 500); }}>Print / save PDF</button></div>
+      {ai.state && <p className="small"><strong>Code in force:</strong> {STATE_CODE[ai.state]}</p>}
+      {ai.scope_summary && <p>{ai.scope_summary}</p>}
+      {[1, 2, 3, 4, 5].map((pr) => {
+        const g = chosen.filter((i) => priOf(i) === pr);
+        if (!g.length) return null;
+        return (<div key={pr} style={{ marginTop: 12 }}>
+          <h3 style={{ margin: '0 0 4px' }}>Priority {pr} — {PRI[pr]} <span className="small muted" style={{ fontWeight: 400 }}>({PRI_HINT[pr]})</span></h3>
+          {g.map((i, k) => (<div key={k} style={{ borderTop: '1px solid #ddd', padding: '6px 0' }}>
+            <strong>{i.title}</strong>{i.location ? <span className="small muted"> · {i.location}</span> : null}{i.permit_likely ? <span className="badge" style={{ marginLeft: 6 }}>Permit likely</span> : null}
+            <div className="small" style={{ whiteSpace: 'pre-wrap' }}>{i.scope_of_work || i.description}</div>
+            <CodeRefs refs={i.code_refs} />
+          </div>))}
+        </div>);
+      })}
+      {items.some((i) => !i.include && i.licensed_trade_required) && (<div style={{ marginTop: 12 }}><h3 style={{ margin: '0 0 4px' }}>Refer to a licensed trade</h3>
+        <ul className="small">{items.filter((i) => !i.include && i.licensed_trade_required).map((i, k) => <li key={k}>[P{priOf(i)}] {i.title}{i.location ? ' — ' + i.location : ''}</li>)}{(ai.not_covered || []).map((x, k) => <li key={'n' + k}>{x}</li>)}</ul></div>)}
+      {(ai.legal_notes || []).length > 0 && (<div style={{ marginTop: 12 }}><h3 style={{ margin: '0 0 4px' }}>Permits, licensing and disclosure</h3>
+        <ul className="small">{ai.legal_notes.map((n, k) => <li key={k}>{n.note} <span className="muted">({n.authority})</span></li>)}</ul></div>)}
+      <p className="small muted" style={{ marginTop: 12 }}>Code references explain why each repair matters and are not a legal opinion. Items marked “verify” should be confirmed against the current local amendments. The local building official has final say.</p>
+    </div>);
+}
+
 export function InspectionReview({ id }) {
   const [d, setD] = useState(null);
   const [items, setItems] = useState([]);
@@ -167,7 +226,8 @@ export function InspectionReview({ id }) {
       const s = await q(sb.from('settings').select('*').eq('id', 1).single());
       const by = insp.requested_by ? (await q(sb.from('profiles').select('full_name, email, phone, brokerage, role').eq('user_id', insp.requested_by)))[0] : null;
       setD({ insp, docs, s, by });
-      setItems((insp.ai_items?.items || []).map((i) => ({ ...i, include: i.severity !== 'cosmetic' && !i.licensed_trade_required })));
+      setItems((insp.ai_items?.items || []).map((i) => ({ ...i, priority: priOf(i), include: i.include ?? (priOf(i) <= 4 && !i.licensed_trade_required) }))
+        .sort((a, b) => a.priority - b.priority));
     } catch (e) { setErr(e.message); }
   };
   useEffect(() => { load(); }, [id]);
@@ -209,7 +269,8 @@ export function InspectionReview({ id }) {
       await saveEdits();
       const p = d.insp.properties;
       const trades = [...new Set(chosen.map((i) => i.trade))];
-      const desc = `From home inspection (${fmtDate(d.insp.created_at)}):\n` + chosen.map((i) => `• ${i.title}${i.location ? ' — ' + i.location : ''}`).join('\n')
+      const ordered = [...chosen].sort((a, b) => priOf(a) - priOf(b));
+      const desc = `From home inspection (${fmtDate(d.insp.created_at)}), highest priority first:\n` + ordered.map((i) => `• [P${priOf(i)}] ${i.title}${i.location ? ' — ' + i.location : ''}`).join('\n')
         + (p.repair_deadline ? `\n\nRepair deadline: ${fmtDate(p.repair_deadline)}` : '');
       const req = await q(sb.from('requests').insert({
         customer_id: p.customer_id, property_id: p.id, work_types: trades, description: desc, urgency: p.repair_deadline ? 'Within a week' : 'Within a month',
@@ -217,11 +278,11 @@ export function InspectionReview({ id }) {
       }).select('id, number').single());
       const valid = new Date(); valid.setDate(valid.getDate() + Number(s.estimate_valid_days || 30));
       const e = await q(sb.from('estimates').insert({
-        request_id: req.id, scope_text: `Repairs from the home inspection report:\n` + chosen.map((i) => `• ${i.title}${i.location ? ' (' + i.location + ')' : ''}: ${i.description}`).join('\n'),
+        request_id: req.id, scope_text: scopeText(ordered, d.insp.ai_items),
         markup_pct: 0, tax_rate_pct: s.tax_rate_pct, deposit_pct: s.default_deposit_pct, agreement_text: s.agreement_text, valid_until: valid.toISOString().slice(0, 10),
       }).select('id').single());
       const rows = [];
-      chosen.forEach((i) => {
+      ordered.forEach((i) => {
         const pr = priceOf(i);
         if (Number(i.labor_hours) > 0) rows.push({ kind: 'labor', description: `${i.title}${i.location ? ' — ' + i.location : ''}`, qty: Number(i.labor_hours), unit: 'hr', unit_cost: 0, unit_price: rate, taxable: false });
         if (pr.matCost > 0) rows.push({ kind: 'material', description: `Materials: ${i.title}`, qty: 1, unit: 'lot', unit_cost: pr.matCost, unit_price: pr.matPrice, taxable: false });
@@ -253,28 +314,38 @@ export function InspectionReview({ id }) {
       {insp.status === 'error' && <div className="err">AI couldn't finish: {insp.ai_error}</div>}
       {err && <div className="err">{err}</div>}
       {insp.ai_summary && <div className="card"><h2>Summary</h2><p>{insp.ai_summary}</p>
+        {insp.ai_items?.state ? <p className="small"><strong>{insp.ai_items.state === 'SC' ? 'South Carolina' : 'North Carolina'} rules applied:</strong> {STATE_CODE[insp.ai_items.state]}</p>
+          : insp.ai_items?.items?.length ? <p className="small err">Couldn't tell which state this home is in from the town or ZIP. Code references are marked "verify". Add the ZIP to the home and re-run.</p> : null}
         <p className="small muted">Prices use your price book: {fmt$(rate)}/hr labor, materials +{s.material_markup_pct}%, trip {fmt$(trip)}, minimum {fmt$(minC)}. AI material prices are typical retail guesses — check big-ticket items.</p></div>}
 
       {items.length > 0 && (<>
         <h2>Work order ({chosen.length} of {items.length} included)</h2>
-        <p className="small muted">Cosmetic and licensed-trade items start unchecked. Click a row to edit hours and materials.</p>
+        <p className="small muted">Sorted highest priority first. Cosmetic and licensed-trade items start unchecked. Click a row to see the scope, code references and to edit.</p>
         <table className="items">
           <thead><tr><th /><th>Item</th><th className="hide-sm">Trade</th><th className="num">Hrs</th><th className="num hide-sm">Materials</th><th className="num">Price</th></tr></thead>
           <tbody>{items.map((i, k) => {
             const pr = priceOf(i);
+            const head = k === 0 || priOf(items[k - 1]) !== priOf(i);
             return (<React.Fragment key={k}>
+              {head && <tr><td colSpan={6} style={{ background: priOf(i) === 1 ? '#000' : '#eee', color: priOf(i) === 1 ? '#fff' : '#000', fontWeight: 800 }}>Priority {priOf(i)} — {PRI[priOf(i)]} <span style={{ fontWeight: 400 }}>· {PRI_HINT[priOf(i)]}</span></td></tr>}
               <tr style={{ opacity: i.include ? 1 : 0.55 }}>
                 <td><input type="checkbox" checked={!!i.include} onChange={edit(k, 'include')} /></td>
                 <td><button className="link" style={{ textAlign: 'left' }} onClick={() => setOpen(open === k ? null : k)}>{i.title}</button>
                   <div className="small muted">{i.location}{i.source_page ? ` · p.${i.source_page}` : ''}</div>
-                  <div><span className={'badge' + (i.severity === 'must_fix' ? ' urgent' : '')}>{SEV[i.severity] || i.severity}</span>{i.licensed_trade_required && <> <span className="badge solid">Licensed trade</span></>}</div></td>
+                  <div><span className={'badge' + (priOf(i) <= 2 ? ' urgent' : '')}>P{priOf(i)} · {PRI[priOf(i)]}</span>{i.licensed_trade_required && <> <span className="badge solid">Licensed trade</span></>}{i.permit_likely && <> <span className="badge">Permit likely</span></>}{(i.code_refs || []).length > 0 && <> <span className="badge">{i.code_refs.length} code ref{i.code_refs.length > 1 ? 's' : ''}</span></>}</div></td>
                 <td className="hide-sm small">{i.trade}</td>
                 <td className="num">{Number(i.labor_hours) || 0}</td>
                 <td className="num hide-sm">{fmt$(pr.matPrice)}<div className="small muted">cost {fmt$(pr.matCost)}</div></td>
                 <td className="num">{fmt$(pr.labor + pr.matPrice)}</td>
               </tr>
               {open === k && <tr><td /><td colSpan={5}>
-                <p className="small">{i.description}</p>{i.notes && <p className="small muted">Note: {i.notes}</p>}
+                <p className="small">{i.description}</p>
+                {i.priority_reason && <p className="small"><strong>Why P{priOf(i)}:</strong> {i.priority_reason}</p>}
+                {i.scope_of_work && <><label>Scope of work</label><textarea value={i.scope_of_work} onChange={edit(k, 'scope_of_work')} style={{ minHeight: 70 }} /></>}
+                {(i.code_refs || []).length > 0 && <><label>Code / law</label><CodeRefs refs={i.code_refs} /></>}
+                {i.notes && <p className="small muted">Note: {i.notes}</p>}
+                <label>Priority</label>
+                <select style={{ width: 'auto' }} value={priOf(i)} onChange={(e) => setItems(items.map((x, j) => (j === k ? { ...x, priority: Number(e.target.value) } : x)).sort((a, b) => priOf(a) - priOf(b)))}>{[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>P{n} · {PRI[n]}</option>)}</select>
                 <div className="row"><div><label>Title</label><input value={i.title} onChange={edit(k, 'title')} /></div><div style={{ flex: '0 1 120px' }}><label>Labor hours</label><input type="number" step="0.25" value={i.labor_hours} onChange={edit(k, 'labor_hours')} /></div></div>
                 <label>Materials</label>
                 {(i.materials || []).map((m, mi) => <div key={mi} className="row" style={{ marginBottom: 4 }}>
@@ -294,6 +365,7 @@ export function InspectionReview({ id }) {
           <div className="grand"><span>Estimate before tax</span><span>{fmt$(est)}</span></div>
           {est > totals.labor + totals.mat + trip && <div className="small muted">Raised to your minimum job charge — adjust on the estimate.</div>}
         </div>
+        <ScopeDoc insp={insp} items={items} business={s?.business_name || 'Running With Tools Handyman'} />
         {insp.status !== 'converted' ? (
           <div className="btns"><button className="btn" disabled={!!busy} onClick={convert}>{busy || 'Create request + estimate draft'}</button>
             <button className="btn alt" disabled={!!busy} onClick={async () => { setBusy('Saving…'); try { await saveEdits(); } catch (x) { setErr(x.message); } setBusy(''); }}>Save edits</button>
