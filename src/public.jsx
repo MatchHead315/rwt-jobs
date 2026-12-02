@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { portal, fmt$, fmtDate, fmtDateTime, telHref, mapHref, round2 } from './lib.js';
+import { AddressInput } from './address.jsx';
 
 const BIZ = 'Running With Tools Handyman';
 const BIZ_PHONE = '(314) 941-4573';
@@ -41,7 +42,12 @@ function Radio({ name, options, value, onChange }) {
 }
 
 export function QuoteForm() {
-  const [f, setF] = useState({ returning: '', work_types: [], description: '', urgency: '', address: '', town: '', own_rent: '', name: '', phone: '', email: '', contact_method: '', notes: '', ok_to_text: false, website: '' });
+  const [f, setF] = useState({ returning: '', work_types: [], description: '', urgency: '', address: '', town: '', zip: '', lat: null, lng: null, place_id: '', own_rent: '', name: '', phone: '', email: '', contact_method: '', notes: '', ok_to_text: false, website: '' });
+  const onPick = (a) => setF((x) => ({
+    ...x, address: a.street, zip: a.zip || '', lat: a.lat ?? null, lng: a.lng ?? null, place_id: a.place_id || '',
+    town: TOWNS.find((t) => t.toLowerCase() === (a.town || '').toLowerCase()) || 'Other nearby area',
+    notes: TOWNS.some((t) => t.toLowerCase() === (a.town || '').toLowerCase()) || !a.town || x.notes.includes(a.town) ? x.notes : (x.notes ? x.notes + '\n' : '') + `Town: ${a.town}${a.state ? ', ' + a.state : ''}`,
+  }));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [done, setDone] = useState(null);
@@ -93,7 +99,8 @@ export function QuoteForm() {
         <div className="card">
           <h2>Where</h2>
           <label>Street address</label>
-          <input required value={f.address} onChange={(e) => set('address')(e.target.value)} autoComplete="street-address" />
+          <AddressInput required value={f.address} onText={(t) => setF((x) => ({ ...x, address: t, place_id: '', lat: null, lng: null }))} onPick={onPick} />
+          {f.place_id && <div className="small muted">✓ Address found on Google Maps{f.zip ? ` · ZIP ${f.zip}` : ''}</div>}
           <label>Town</label>
           <select required value={f.town} onChange={(e) => set('town')(e.target.value)}><option value="">Choose…</option>{TOWNS.map((t) => <option key={t}>{t}</option>)}</select>
           <label>Do you own or rent?</label>

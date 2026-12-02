@@ -69,3 +69,11 @@ td.num, th.num { text-align: right; white-space: nowrap; }
   .agreement { max-height: none; overflow: visible; border: 0; background: #fff; }
   body { font-size: 12px; }
 }
+
+.ac { position: relative; }
+.ac-list { position: absolute; z-index: 20; left: 0; right: 0; top: 100%; margin: 0; padding: 0; list-style: none; background: #fff; border: 1px solid #000; border-top: 0; box-shadow: 0 6px 18px rgba(0,0,0,.12); }
+.ac-list li { padding: 10px 12px; cursor: pointer; border-top: 1px solid #eee; display: flex; flex-direction: column; }
+.ac-list li span { font-size: .85rem; color: var(--muted); }
+.ac-list li.on, .ac-list li:hover { background: #f2f2f2; }
+.ac-list li.ac-foot { cursor: default; font-size: .7rem; color: #888; text-align: right; padding: 4px 8px; }
+.ac-list li.ac-foot:hover { background: #fff; }

@@ -104,6 +104,9 @@ async function intake(b: Record<string, unknown>) {
     const { data: p } = await db.from("properties").insert({
       customer_id: customerId, address, town: str(b.town, 80) || null, zip: str(b.zip, 12) || null,
       own_rent: str(b.own_rent, 40) || null, access_notes: str(b.notes, 2000) || null,
+      lat: Number.isFinite(Number(b.lat)) && b.lat !== null && b.lat !== "" ? Number(b.lat) : null,
+      lng: Number.isFinite(Number(b.lng)) && b.lng !== null && b.lng !== "" ? Number(b.lng) : null,
+      place_id: str(b.place_id, 300) || null,
     }).select("id").single();
     propertyId = p?.id ?? null;
   }
@@ -386,6 +389,7 @@ Deno.serve(async (req) => {
   try {
     switch (action) {
       case "intake": return await intake(b);
+      case "public_config": { const st = await settings(); return json({ maps_key: st.maps_api_key || "" }); }
       case "sub_view": return await subView(token);
       case "sub_submit": return await subSubmit(token, b);
       case "estimate_view": return await estimateView(token, req);

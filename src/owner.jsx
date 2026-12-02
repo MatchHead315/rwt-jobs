@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   sb, link, appBase, fmt$, fmtDate, fmtDateTime, telHref, smsHref, mailHref, mapHref, round2, lineTotal, totalsFor, STATUS_LABEL,
 } from './lib.js';
+import { AddressInput } from './address.jsx';
 
 // ---------------- shared bits ----------------
 function OwnerBar() {
@@ -177,7 +178,7 @@ export function Dashboard() {
 
 // ---------------- New request (phone calls etc.) ----------------
 export function NewRequest() {
-  const [f, setF] = useState({ name: '', phone: '', email: '', address: '', town: '', description: '', work_types: '', urgency: 'Flexible', source: 'phone' });
+  const [f, setF] = useState({ name: '', phone: '', email: '', address: '', town: '', zip: '', lat: null, lng: null, place_id: null, description: '', work_types: '', urgency: 'Flexible', source: 'phone' });
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
@@ -187,7 +188,7 @@ export function NewRequest() {
       const digits = f.phone.replace(/\D/g, '').slice(-10);
       const existing = digits ? (await q(sb.from('customers').select('id, phone'))).find((c) => (c.phone || '').replace(/\D/g, '').slice(-10) === digits) : null;
       const cust = existing || await q(sb.from('customers').insert({ name: f.name, phone: f.phone, email: f.email || null }).select('id').single());
-      const prop = await q(sb.from('properties').insert({ customer_id: cust.id, address: f.address, town: f.town || null }).select('id').single());
+      const prop = await q(sb.from('properties').insert({ customer_id: cust.id, address: f.address, town: f.town || null, zip: f.zip || null, lat: f.lat, lng: f.lng, place_id: f.place_id }).select('id').single());
       const r = await q(sb.from('requests').insert({
         customer_id: cust.id, property_id: prop.id, description: f.description, urgency: f.urgency, source: f.source,
         work_types: f.work_types.split(',').map((s) => s.trim()).filter(Boolean),
@@ -203,7 +204,7 @@ export function NewRequest() {
         <div className="row"><div><label>Customer name</label><input required value={f.name} onChange={set('name')} /></div>
           <div><label>Phone</label><input required value={f.phone} onChange={set('phone')} /></div>
           <div><label>Email</label><input type="email" value={f.email} onChange={set('email')} /></div></div>
-        <div className="row"><div style={{ flex: '2 1 260px' }}><label>Address</label><input required value={f.address} onChange={set('address')} /></div>
+        <div className="row"><div style={{ flex: '2 1 260px' }}><label>Address</label><AddressInput required value={f.address} onText={(t) => setF((x) => ({ ...x, address: t, place_id: null, lat: null, lng: null }))} onPick={(a) => setF((x) => ({ ...x, address: a.street, town: a.town || x.town, zip: a.zip || '', lat: a.lat ?? null, lng: a.lng ?? null, place_id: a.place_id || null }))} /></div>
           <div><label>Town</label><input value={f.town} onChange={set('town')} /></div></div>
         <label>Type of work (comma separated)</label><input value={f.work_types} onChange={set('work_types')} placeholder="Plumbing, Carpentry" />
         <label>Description</label><textarea required value={f.description} onChange={set('description')} />
@@ -262,7 +263,7 @@ export function RequestDetail({ id }) {
         <div className="grid2">
           <div><label>Phone</label><a href={telHref(c.phone)}>{c.phone}</a> {c.phone && <a className="small" href={smsHref(c.phone, `Hi ${first(c.name)}, this is ${settings.business_name}. `)}>(text)</a>} {c.ok_to_text ? <span className="small muted">· OK to text</span> : null}</div>
           <div><label>Email</label>{c.email ? <a href={`mailto:${c.email}`}>{c.email}</a> : '—'}</div>
-          <div><label>Address</label><a href={mapHref(`${p.address}, ${p.town || ''}`)} target="_blank" rel="noreferrer">{p.address}{p.town ? ', ' + p.town : ''}</a> <span className="small muted">{p.own_rent || ''}</span></div>
+          <div><label>Address</label><a href={mapHref(`${p.address}, ${p.town || ''}`)} target="_blank" rel="noreferrer">{p.address}{p.town ? ', ' + p.town : ''}</a> <span className="small muted">{p.zip || ''} {p.own_rent || ''}{p.place_id ? ' · ✓ Google verified' : ''}</span></div>
           <div><label>Prefers</label>{c.contact_method || '—'}</div>
           <div><label>Type of work</label>{(req.work_types || []).join(', ') || '—'}</div>
           <div><label>Urgency</label>{/emergency/i.test(req.urgency || '') ? <span className="badge urgent">{req.urgency}</span> : req.urgency || '—'}</div>
@@ -758,6 +759,9 @@ export function Settings() {
           <div><label>Default deposit %</label><input type="number" value={f.default_deposit_pct} onChange={set('default_deposit_pct')} /></div>
           <div><label>Estimates valid (days)</label><input type="number" value={f.estimate_valid_days} onChange={set('estimate_valid_days')} /></div>
         </div>
+        <label>Google Maps key (for address autocomplete)</label>
+        <input value={f.maps_api_key || ''} onChange={set('maps_api_key')} placeholder="AIza…" autoComplete="off" />
+        <p className="small muted">A browser key restricted to your app's address. Leave blank to turn address suggestions off.</p>
         <label>Payment instructions (shown on invoices)</label><textarea value={f.payment_instructions} onChange={set('payment_instructions')} />
         <label>Standard agreement (copied onto each new estimate)</label>
         <textarea style={{ minHeight: 400, fontSize: '.85rem' }} value={f.agreement_text} onChange={set('agreement_text')} />
