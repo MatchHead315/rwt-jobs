@@ -1,6 +1,6 @@
 import { suggestParts, homeEquipment, partsSearchUrl } from './parts.js';
 import React, { useEffect, useRef, useState } from 'react';
-import { portal, fmt$, fmtDate, fmtDateTime, telHref, mapHref, round2, CUSTOMER_STAGE, fmtVisit } from './lib.js';
+import { sb, portal, fmt$, fmtDate, fmtDateTime, telHref, mapHref, round2, CUSTOMER_STAGE, fmtVisit } from './lib.js';
 import { AddressInput } from './address.jsx';
 
 const BIZ = 'Running With Tools Handyman';
@@ -257,6 +257,66 @@ function SubVisitCard({ token, d, reload }) {
   );
 }
 
+// ================= Job photos & sub payment =================
+function JobPhotos({ token, d, reload }) {
+  const [photos, setPhotos] = useState(d.photos || []);
+  const [busy, setBusy] = useState('');
+  const [err, setErr] = useState('');
+  useEffect(() => setPhotos(d.photos || []), [d.photos]);
+  const locked = d.job.status === 'completed';
+  const upload = async (phase, files) => {
+    setErr('');
+    const list = [...(files || [])];
+    for (let i = 0; i < list.length; i++) {
+      const f = list[i];
+      setBusy(`Uploading ${phase} photo ${i + 1} of ${list.length}…`);
+      try {
+        const mime = f.type || 'image/jpeg';
+        const u = await portal('job_photo_url', { token, phase, mime });
+        const { error } = await sb.storage.from('docs').uploadToSignedUrl(u.path, u.upload_token, f, { contentType: mime });
+        if (error) throw new Error(error.message);
+        const r = await portal('job_photo_saved', { token, path: u.path, filename: f.name, mime, size: f.size });
+        setPhotos(r.photos);
+      } catch (x) { setErr(x.message); break; }
+    }
+    setBusy(''); reload();
+  };
+  const remove = async (id) => {
+    if (!window.confirm('Remove this photo?')) return;
+    try { const r = await portal('job_photo_delete', { token, id }); setPhotos(r.photos); } catch (x) { setErr(x.message); }
+  };
+  const Group = ({ phase, title, hint }) => {
+    const mine = photos.filter((x) => x.phase === phase);
+    return (
+      <div style={{ marginBottom: 16 }}>
+        <div className="spread"><h3 style={{ margin: 0 }}>{title} ({mine.length})</h3>
+          {!locked && <label className="btn bigbtn" style={{ margin: 0 }}>+ {title} photo<input type="file" accept="image/*" capture="environment" multiple hidden disabled={!!busy} onChange={(e) => { upload(phase, e.target.files); e.target.value = ''; }} /></label>}</div>
+        {hint && !mine.length && <p className="small muted">{hint}</p>}
+        <div className="photogrid">{mine.map((x) => (
+          <div key={x.id} className="ph">{x.url ? <a href={x.url} target="_blank" rel="noreferrer"><img src={x.url} alt={`${phase} photo`} loading="lazy" /></a> : <span className="small">photo</span>}
+            {!locked && <button className="phx" onClick={() => remove(x.id)} aria-label="Remove photo">✕</button>}</div>))}</div>
+      </div>);
+  };
+  return (
+    <div className="card noprint" style={{ borderColor: '#000', borderWidth: 2 }}>
+      <h2>Photos</h2>
+      <Group phase="before" title="Before" hint="Snap the problem before you start." />
+      <Group phase="after" title="After" hint="Required: show the finished work. These go to the office and the customer." />
+      {busy && <p className="small"><strong>{busy}</strong></p>}
+      {err && <div className="err">{err}</div>}
+    </div>
+  );
+}
+
+const PAYOUT_LABEL = { submitted: 'Waiting for office approval', approved: 'Approved — payment coming', paid: 'Paid', on_hold: 'On hold — call the office', not_ready: 'Not submitted yet' };
+function PayoutBox({ p }) {
+  return (
+    <div className={p.status === 'paid' ? 'ok' : 'card soft'}>
+      <strong>Your payment{p.amount != null ? `: ${fmt$(p.amount)}` : ''}</strong> — {PAYOUT_LABEL[p.status] || p.status}
+      {p.status === 'paid' && <> on {fmtDate(p.paid_at)}{p.method ? ` (${p.method})` : ''}</>}
+    </div>);
+}
+
 // ================= Sub dashboard (one permanent link per sub) =================
 export function SubHome({ token }) {
   const [s, reload] = useLoad(() => portal('sub_home', { token }), [token]);
@@ -277,7 +337,7 @@ export function SubHome({ token }) {
         <div className="tile dark"><span className="tnum">{d.to_price.length}</span><span className="tcap">To price</span></div>
         <div className="tile"><span className="tnum">{d.visits.length}</span><span className="tcap">Visits</span></div>
         <div className="tile"><span className="tnum">{d.jobs.length}</span><span className="tcap">Jobs to do</span></div>
-        <div className="tile"><span className="tnum">{d.done.length}</span><span className="tcap">Done (2 wks)</span></div>
+        <div className="tile"><span className="tnum">{fmt$((d.payouts || []).filter((x) => x.status !== 'paid').reduce((t, x) => t + Number(x.amount || 0), 0)).replace('.00', '')}</span><span className="tcap">Pay pending</span></div>
       </div>
       {!todo && !d.visits.length && <div className="bigcard quiet" style={{ marginTop: 20 }}>Nothing waiting on you right now. New jobs from {d.business.name} show up here.</div>}
       {d.to_price.length > 0 && <h2 className="bighead">Price these</h2>}
@@ -289,6 +349,9 @@ export function SubHome({ token }) {
       {d.jobs.map((x) => <Card key={x.token} href={`#/w/${x.token}`} x={x} what={x.status === 'in_progress' ? 'In progress' : x.start ? fmtDateTime(x.start) : 'Date to be set'} btn="Work order" />)}
       {d.priced.length > 0 && <h2 className="bighead">Waiting on the office</h2>}
       {d.priced.map((x) => <Card key={x.token} href={`#/s/${x.token}`} x={x} what="Price sent — waiting on the customer" quiet />)}
+      {(d.payouts || []).length > 0 && <h2 className="bighead">Payments</h2>}
+      {(d.payouts || []).map((x) => <Card key={'p' + x.token} href={`#/w/${x.token}`} x={x} quiet={x.status === 'paid'}
+        what={`${x.amount != null ? fmt$(x.amount) + ' · ' : ''}${x.status === 'paid' ? `Paid ${fmtDate(x.paid_at)}${x.method ? ' (' + x.method + ')' : ''}` : PAYOUT_LABEL[x.status]}`} />)}
       {d.done.length > 0 && <h2 className="bighead">Done lately</h2>}
       {d.done.map((x) => <Card key={x.token} href={`#/w/${x.token}`} x={x} what={`Completed ${fmtDate(x.completed_at)}`} quiet />)}
       <p className="small muted" style={{ marginTop: 24 }}>Tip: add this page to your phone's home screen. Questions? Call the office at <a href={telHref(d.business.phone)}>{d.business.phone}</a>.</p>
@@ -366,6 +429,7 @@ export function TrackPage({ token }) {
             </div>);
         })}
       </div>
+      {(d.done_photos || []).length > 0 && (<div className="card"><h2>Your finished job</h2><div className="photogrid">{d.done_photos.map((u, i) => u && <div key={i} className="ph"><a href={u} target="_blank" rel="noreferrer"><img src={u} alt="Finished work" loading="lazy" /></a></div>)}</div></div>)}
       {d.stage === 'complete' && !unpaid.length && <div className="ok">All done — thanks for choosing {d.business.name}!</div>}
       <p className="small muted" style={{ marginTop: 20 }}>Questions? Call or text <a href={telHref(d.business.phone)}>{d.business.phone}</a> and mention job #{r.number}.</p>
     </Shell>
@@ -623,14 +687,17 @@ export function WorkOrderPage({ token }) {
         </tbody></table>
         <p className="small muted">Add anything missing to your completion notes below.</p>
       </div>
+      <JobPhotos token={token} d={d} reload={reload} />
+      {d.payout && j.status === 'completed' && <PayoutBox p={d.payout} />}
       {j.status !== 'completed' ? (
         <div className="card noprint">
           <label>Notes (work done, materials used, home profile details, anything the office should know)</label>
           <textarea value={notes} onChange={(e) => setNotes(e.target.value)} />
           {err && <div className="err">{err}</div>}
+          {!(d.photos || []).some((x) => x.phase === 'after') && <p className="small"><strong>Add at least one After photo above to finish the job{d.payout ? ' and release your payment' : ''}.</strong></p>}
           <div className="btns">
             {j.status === 'scheduled' && <button className="btn alt" disabled={busy} onClick={() => update('in_progress')}>Start job</button>}
-            <button className="btn" disabled={busy} onClick={() => update('completed')}>Mark complete</button>
+            <button className="btn" disabled={busy || !(d.photos || []).some((x) => x.phase === 'after')} onClick={() => update('completed')}>{d.payout ? 'Mark complete & submit for payment' : 'Mark complete'}</button>
           </div>
         </div>) : <div className="ok">Marked complete. Thanks!{j.completion_notes ? <><br /><span className="small">{j.completion_notes}</span></> : null}</div>}
       <div className="btns noprint"><button className="btn alt" onClick={() => window.print()}>Print</button></div>

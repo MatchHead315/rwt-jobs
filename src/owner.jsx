@@ -152,7 +152,7 @@ export function Dashboard() {
       try {
         const data = await q(sb.from('requests').select(`id, number, status, urgency, work_types, description, created_at, updated_at, customers(name, phone), properties(address, town),
           assignments(status, visit_status, visit_date, visit_window, subcontractors(name)),
-          jobs(status, scheduled_start, subcontractors(name)),
+          jobs(id, status, scheduled_start, sub_amount, payout_status, subcontractors(name)),
           invoices(status, invoice_totals(total, paid))`).order('created_at', { ascending: false }).limit(500));
         setRows(data);
         // keep the app address current so links in owner emails work
@@ -253,6 +253,7 @@ function buildBoard(rows) {
       }
     }
     for (const j of r.jobs || []) {
+      if (j.payout_status === 'submitted') doNow.push({ r, what: `Photos in — release ${j.subcontractors?.name || 'the sub'}'s pay${j.sub_amount != null ? ' (' + fmt$(j.sub_amount) + ')' : ''}`, btn: 'Check photos' });
       if (['scheduled', 'in_progress'].includes(j.status) && j.scheduled_start) {
         const t = new Date(j.scheduled_start).getTime();
         if (t >= now - 864e5 && t <= week) coming.push({ r, t, when: fmtDateTime(j.scheduled_start), label: `Job${j.subcontractors?.name ? ' (' + j.subcontractors.name + ')' : ''}` });
@@ -798,14 +799,69 @@ function JobsSection({ req, subs, settings, reload }) {
               <SendBox url={wo} phone={j.subcontractors?.phone} email={j.subcontractors?.email} smsText={subText} subject={`Work order: Job #${req.number}, ${when}`} />
             </>)}
             {j.completion_notes && <div className="small" style={{ whiteSpace: 'pre-wrap' }}>Completion notes: {j.completion_notes}</div>}
+            <JobPhotosPayout j={j} req={req} reload={reload} />
             <div className="btns">
-              {['scheduled', 'in_progress'].includes(j.status) && <button className="btn sm alt" onClick={async () => { await sb.from('jobs').update({ status: 'completed', completed_at: new Date().toISOString() }).eq('id', j.id); await sb.from('requests').update({ status: 'completed' }).eq('id', req.id); await logActivity(req.id, 'Job marked complete'); reload(); }}>Mark complete</button>}
+              {['scheduled', 'in_progress'].includes(j.status) && <button className="btn sm alt" title="Subs normally finish from their work order with photos" onClick={async () => { await sb.from('jobs').update({ status: 'completed', completed_at: new Date().toISOString() }).eq('id', j.id); await sb.from('requests').update({ status: 'completed' }).eq('id', req.id); await logActivity(req.id, 'Job marked complete'); reload(); }}>Mark complete</button>}
               {j.status === 'scheduled' && <button className="btn sm danger" onClick={async () => { if (window.confirm('Cancel this scheduled job?')) { await sb.from('jobs').update({ status: 'cancelled' }).eq('id', j.id); await sb.from('requests').update({ status: 'approved' }).eq('id', req.id); await logActivity(req.id, 'Job cancelled', when); reload(); } }}>Cancel / reschedule</button>}
             </div>
           </div>);
       })}
     </div>
   );
+}
+
+// ----- job photos + releasing the sub's payment -----
+const PAY_METHODS = ['Zelle', 'Venmo', 'Cash App', 'Check', 'Cash', 'Other'];
+function JobPhotosPayout({ j, req, reload }) {
+  const [photos, setPhotos] = useState(null);
+  const [amt, setAmt] = useState(j.sub_amount ?? '');
+  const [method, setMethod] = useState(j.payout_method || 'Zelle');
+  const [note, setNote] = useState(j.payout_note || '');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    (async () => {
+      const docs = await q(sb.from('documents').select('id, phase, storage_path, created_at').eq('job_id', j.id).order('created_at'));
+      if (!docs.length) return setPhotos([]);
+      const { data } = await sb.storage.from('docs').createSignedUrls(docs.map((x) => x.storage_path), 3600);
+      setPhotos(docs.map((x, i) => ({ ...x, url: data?.[i]?.signedUrl })));
+    })().catch(() => setPhotos([]));
+  }, [j.id]);
+  useEffect(() => { setAmt(j.sub_amount ?? ''); }, [j.sub_amount]);
+  const sub = j.subcontractors;
+  const save = async (patch, ev, detail) => {
+    setBusy(true);
+    await sb.from('jobs').update(patch).eq('id', j.id);
+    await logActivity(req.id, ev, detail);
+    setBusy(false); reload();
+  };
+  const after = (photos || []).filter((x) => x.phase === 'after');
+  return (<>
+    {photos && photos.length > 0 && (
+      <div style={{ marginTop: 10 }}>
+        {['before', 'after'].map((ph) => (photos.some((x) => x.phase === ph) && <div key={ph}><strong className="small">{ph === 'before' ? 'Before' : 'After'}</strong>
+          <div className="photogrid">{photos.filter((x) => x.phase === ph).map((x) => <div key={x.id} className="ph">{x.url && <a href={x.url} target="_blank" rel="noreferrer"><img src={x.url} alt={ph} loading="lazy" /></a>}</div>)}</div></div>))}
+      </div>)}
+    {sub && (j.status === 'completed' || j.payout_status !== 'not_ready') && (
+      <div className={j.payout_status === 'paid' ? 'ok' : 'card soft'} style={{ marginTop: 10 }}>
+        <strong>{sub.name}'s pay</strong>
+        {j.payout_status === 'paid' ? (
+          <div>{fmt$(j.sub_amount)} paid {fmtDate(j.payout_paid_at)} by {j.payout_method}{j.payout_note ? ` · ${j.payout_note}` : ''}</div>
+        ) : (<>
+          <div className="small">{j.payout_status === 'submitted' ? `Submitted with ${after.length} after photo${after.length === 1 ? '' : 's'} — check them, then release.` : j.payout_status === 'on_hold' ? 'On hold.' : 'Not submitted by the sub (marked complete from the office).'}</div>
+          <div className="row">
+            <div><label>Amount</label><input type="number" step="0.01" value={amt} onChange={(e) => setAmt(e.target.value)} /></div>
+            <div><label>Paid by</label><select value={method} onChange={(e) => setMethod(e.target.value)}>{PAY_METHODS.map((m) => <option key={m}>{m}</option>)}</select></div>
+            <div style={{ flex: '2 1 200px' }}><label>Note (check #, etc.)</label><input value={note} onChange={(e) => setNote(e.target.value)} /></div>
+          </div>
+          <div className="btns">
+            <button className="btn" disabled={busy || !Number(amt)} onClick={() => save({ payout_status: 'paid', sub_amount: Number(amt), payout_method: method, payout_note: note || null, payout_paid_at: new Date().toISOString() }, 'Sub paid', `${sub.name} · ${fmt$(amt)} · ${method}`)}>Approve &amp; mark paid</button>
+            {j.payout_status !== 'on_hold' && <button className="btn alt" disabled={busy} onClick={() => save({ payout_status: 'on_hold', payout_note: note || null, sub_amount: Number(amt) || null }, 'Sub pay on hold', note)}>Put on hold</button>}
+            {sub.phone && <a className="btn alt" href={smsHref(sub.phone, `Hi ${first(sub.name)}, about job #${req.number}: `)}>Text {first(sub.name)}</a>}
+          </div>
+          <p className="small muted">This records the payment. Send the money your usual way.</p>
+        </>)}
+      </div>)}
+  </>);
 }
 
 // ----- Step 5: invoice & payment -----

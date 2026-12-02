@@ -356,11 +356,12 @@ async function jobView(token: string) {
   }
   const s = await settings();
   const r = j.requests;
-  // never hand out the tenant link or map pin through a work order
+  const photos = await jobPhotos(j.id);
   const { tenant_token: _t, lat: _a, lng: _b, place_id: _c, ...p } = r.properties ?? {};
   return json({
     business: { name: s.business_name, phone: s.business_phone },
-    parts: r.parts ?? [],
+    parts: r.parts ?? [], photos,
+    payout: j.sub_id ? { status: j.payout_status, amount: j.sub_amount ?? (await subAmountFor(j)), paid_at: j.payout_paid_at, method: j.payout_method } : null,
     job: { status: j.status, scheduled_start: j.scheduled_start, scheduled_end: j.scheduled_end, instructions: j.instructions, completion_notes: j.completion_notes },
     sub: j.subcontractors, request_number: r.number, work_types: r.work_types, description: r.description,
     customer: r.customers, property: p, scope, scope_text: scopeText,
@@ -373,7 +374,16 @@ async function jobUpdate(token: string, b: Record<string, unknown>) {
   const status = str(b.status, 20);
   if (!["in_progress", "completed"].includes(status)) return fail("Invalid status.");
   const patch: Record<string, unknown> = { status, completion_notes: str(b.notes, 4000) || j.completion_notes };
-  if (status === "completed") patch.completed_at = new Date().toISOString();
+  if (status === "completed") {
+    const { count } = await db.from("documents").select("id", { count: "exact", head: true }).eq("job_id", j.id).eq("phase", "after");
+    if (!count) return fail("Add at least one After photo of the finished work first.", 409);
+    patch.completed_at = new Date().toISOString();
+    if (j.sub_id) {
+      patch.payout_status = "submitted";
+      patch.payout_submitted_at = new Date().toISOString();
+      if (j.sub_amount == null) patch.sub_amount = await subAmountFor(j);
+    }
+  }
   await db.from("jobs").update(patch).eq("id", j.id);
   await db.from("requests").update({ status: status === "completed" ? "completed" : "in_progress" }).eq("id", j.request_id);
   await log(j.request_id, "sub", status === "completed" ? "Job marked complete" : "Job started", `${j.subcontractors?.name ?? ""} ${str(b.notes, 300)}`);
@@ -382,6 +392,70 @@ async function jobUpdate(token: string, b: Record<string, unknown>) {
     await emailOwner(`Job complete: request #${j.requests.number}`, `${j.subcontractors?.name ?? "The sub"} marked request #${j.requests.number} complete.\n${str(b.notes)}\n\nSend the final invoice: ${appLink(s, `/request/${j.request_id}`)}`);
   }
   return json({ ok: true });
+}
+
+// ---------- job photos (before / after) and sub payment ----------
+// deno-lint-ignore no-explicit-any
+async function subAmountFor(j: any): Promise<number | null> {
+  if (!j.sub_id) return null;
+  const { data: a } = await db.from("assignments").select("id").eq("request_id", j.request_id).eq("sub_id", j.sub_id).eq("status", "priced").order("priced_at", { ascending: false }).limit(1).maybeSingle();
+  if (!a) return null;
+  const { data: items } = await db.from("sub_price_items").select("qty, unit_cost").eq("assignment_id", a.id);
+  return money((items ?? []).reduce((t, i) => t + Number(i.qty) * Number(i.unit_cost), 0));
+}
+
+async function jobPhotos(jobId: string) {
+  const { data: docs } = await db.from("documents").select("id, phase, storage_path, filename, created_at").eq("job_id", jobId).order("created_at");
+  if (!docs?.length) return [];
+  const { data: urls } = await db.storage.from("docs").createSignedUrls(docs.map((d) => d.storage_path), 3600);
+  return docs.map((d, i) => ({ id: d.id, phase: d.phase, url: urls?.[i]?.signedUrl ?? null, created_at: d.created_at }));
+}
+
+async function jobPhotoUrl(token: string, b: Record<string, unknown>) {
+  const j = await getJob(token);
+  if (!j || j.status === "cancelled") return fail("This work order is no longer active.", 404);
+  if (j.payout_status === "paid") return fail("This job is closed out. Call the office to add photos.", 409);
+  const phase = str(b.phase, 10) === "before" ? "before" : "after";
+  const mime = str(b.mime, 60).toLowerCase();
+  if (!/^image\/(jpeg|png|webp|heic|heif)$/.test(mime)) return fail("Please upload a photo (JPG, PNG or HEIC).");
+  const { count } = await db.from("documents").select("id", { count: "exact", head: true }).eq("job_id", j.id);
+  if ((count ?? 0) >= 40) return fail("That's the photo limit for this job (40).", 409);
+  const ext = mime.split("/")[1].replace("jpeg", "jpg");
+  const pid = j.requests.properties?.id;
+  if (!pid) return fail("This job has no address on file. Call the office.", 409);
+  const path = `${pid}/job-${j.id}/${phase}-${crypto.randomUUID()}.${ext}`;
+  const { data, error } = await db.storage.from("docs").createSignedUploadUrl(path);
+  if (error || !data) return fail("Couldn't start the upload. Please try again.", 500);
+  return json({ path: data.path, upload_token: data.token });
+}
+
+async function jobPhotoSaved(token: string, b: Record<string, unknown>) {
+  const j = await getJob(token);
+  if (!j || j.status === "cancelled") return fail("This work order is no longer active.", 404);
+  const pid = j.requests.properties?.id;
+  const path = str(b.path, 300);
+  const prefix = `${pid}/job-${j.id}/`;
+  if (!pid || !path.startsWith(prefix) || path.includes("..")) return fail("Bad photo path.");
+  const name = path.slice(prefix.length);
+  const { data: found } = await db.storage.from("docs").list(prefix.slice(0, -1), { search: name, limit: 1 });
+  if (!found?.length) return fail("The photo didn't finish uploading. Please try again.", 409);
+  const phase = name.startsWith("before-") ? "before" : "after";
+  const { error } = await db.from("documents").insert({
+    property_id: pid, request_id: j.request_id, job_id: j.id, kind: "photo", phase, storage_path: path,
+    filename: str(b.filename, 200) || name, mime: str(b.mime, 60) || null, size_bytes: Number(b.size) || null,
+  });
+  if (error) return fail("Couldn't save the photo. Please try again.", 500);
+  return json({ ok: true, photos: await jobPhotos(j.id) });
+}
+
+async function jobPhotoDelete(token: string, b: Record<string, unknown>) {
+  const j = await getJob(token);
+  if (!j || j.status !== "scheduled" && j.status !== "in_progress") return fail("Photos can't be removed after the job is marked complete.", 409);
+  const { data: d } = await db.from("documents").select("id, storage_path").eq("id", str(b.id, 60)).eq("job_id", j.id).maybeSingle();
+  if (!d) return fail("Photo not found.", 404);
+  await db.storage.from("docs").remove([d.storage_path]);
+  await db.from("documents").delete().eq("id", d.id);
+  return json({ ok: true, photos: await jobPhotos(j.id) });
 }
 
 // ---------- tenant problem reports (link a landlord gives their tenant) ----------
@@ -462,7 +536,8 @@ async function trackView(token: string) {
   const { data: asg } = await db.from("assignments").select("visit_status, visit_options, visit_date, visit_window").eq("request_id", r.id)
     .not("visit_status", "is", null).not("status", "in", "(declined,withdrawn)").order("created_at", { ascending: false }).limit(1).maybeSingle();
   const { data: est } = await db.from("estimates").select("number, status, token, estimate_totals(total)").eq("request_id", r.id).not("status", "in", "(draft,void)").order("created_at", { ascending: false }).limit(1).maybeSingle();
-  const { data: job } = await db.from("jobs").select("scheduled_start, scheduled_end, status, completed_at").eq("request_id", r.id).neq("status", "cancelled").order("created_at", { ascending: false }).limit(1).maybeSingle();
+  const { data: job } = await db.from("jobs").select("id, scheduled_start, scheduled_end, status, completed_at").eq("request_id", r.id).neq("status", "cancelled").order("created_at", { ascending: false }).limit(1).maybeSingle();
+  const done_photos = job?.status === "completed" ? (await jobPhotos(job.id)).filter((p) => p.phase === "after").map((p) => p.url) : [];
   const { data: invs } = await db.from("invoices").select("number, kind, status, token, invoice_totals(total, paid)").eq("request_id", r.id).not("status", "in", "(draft,void)").order("created_at");
   const s = await settings();
   const visit = asg && ["requested", "customer_choosing", "confirmed"].includes(asg.visit_status ?? "") ? {
@@ -480,7 +555,8 @@ async function trackView(token: string) {
     },
     stage, stages: STAGES, visit,
     estimate: est && !tenant ? { number: est.number, status: est.status, token: est.token, total: tot(est.estimate_totals).total } : (est ? { number: est.number, status: est.status } : null),
-    job: job ?? null,
+    job: job ? { scheduled_start: job.scheduled_start, scheduled_end: job.scheduled_end, status: job.status, completed_at: job.completed_at } : null,
+    done_photos,
     invoices: tenant ? [] : (invs ?? []).map((v) => ({ number: v.number, kind: v.kind, token: v.token, total: tot(v.invoice_totals).total, paid: tot(v.invoice_totals).paid, status: v.status })),
   });
 }
@@ -509,7 +585,7 @@ async function subHome(token: string) {
     .select("token, status, visit_status, visit_date, visit_window, created_at, requests(number, status, work_types, urgency, properties(address, town))")
     .eq("sub_id", sub.id).not("status", "in", "(withdrawn,declined)").order("created_at", { ascending: false }).limit(60);
   const { data: jobs } = await db.from("jobs")
-    .select("token, status, scheduled_start, scheduled_end, completed_at, requests(number, work_types, properties(address, town))")
+    .select("token, status, scheduled_start, scheduled_end, completed_at, sub_amount, payout_status, payout_paid_at, payout_method, requests(number, work_types, properties(address, town))")
     .eq("sub_id", sub.id).neq("status", "cancelled").order("scheduled_start", { ascending: true }).limit(60);
   const s = await settings();
   // deno-lint-ignore no-explicit-any
@@ -525,6 +601,8 @@ async function subHome(token: string) {
     priced: (asg ?? []).filter((a) => a.status === "priced" && ["assigned", "priced"].includes((a.requests as { status?: string })?.status ?? "")).slice(0, 10).map((a) => ({ token: a.token, ...place(a.requests) })),
     jobs: (jobs ?? []).filter((j) => j.status !== "completed").map((j) => ({ token: j.token, status: j.status, start: j.scheduled_start, end: j.scheduled_end, ...place(j.requests) })),
     done: (jobs ?? []).filter((j) => j.status === "completed" && j.completed_at && Date.parse(j.completed_at) > since).map((j) => ({ token: j.token, completed_at: j.completed_at, ...place(j.requests) })),
+    payouts: (jobs ?? []).filter((j) => ["submitted", "approved", "paid", "on_hold"].includes(j.payout_status) && (j.payout_status !== "paid" || (j.payout_paid_at && Date.parse(j.payout_paid_at) > Date.now() - 60 * 864e5)))
+      .map((j) => ({ token: j.token, status: j.payout_status, amount: j.sub_amount, paid_at: j.payout_paid_at, method: j.payout_method, ...place(j.requests) })),
   });
 }
 
@@ -554,6 +632,9 @@ Deno.serve(async (req) => {
       case "track_view": return await trackView(token);
       case "track_pick_visit": return await trackPickVisit(token, b);
       case "sub_home": return await subHome(token);
+      case "job_photo_url": return await jobPhotoUrl(token, b);
+      case "job_photo_saved": return await jobPhotoSaved(token, b);
+      case "job_photo_delete": return await jobPhotoDelete(token, b);
       default: return fail("Unknown action");
     }
   } catch (err) {
