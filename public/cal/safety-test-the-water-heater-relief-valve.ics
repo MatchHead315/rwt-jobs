@@ -12,12 +12,12 @@ RRULE:FREQ=YEARLY
 SUMMARY:Home maintenance: Test the water heater relief valve
 DESCRIPTION:This valve keeps the tank from building up too much pressure. 
  The water that comes out is scalding hot.\n\nHow often: Once a year\nCheck
- list: https://runningwithtoolshandyman.wordpress.com/home-safety-checklist
+ list: https://runningwithtoolshandyman.com/home-safety-checklist
  /\n\nNeed a hand? Running With Tools Handyman\nCall or text: (314) 941-457
  3\nEmail: RWThandy@gmail.com\nFree quote: https://runningwithtoolshandyman
  .wordpress.com/request-a-quote/\nServing Lake Wylie\, Clover\, York\, Belm
  ont and Cramerton\, SC
-URL:https://runningwithtoolshandyman.wordpress.com/home-safety-checklist/
+URL:https://runningwithtoolshandyman.com/home-safety-checklist/
 BEGIN:VALARM
 ACTION:DISPLAY
 DESCRIPTION:Test the water heater relief valve

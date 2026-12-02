@@ -12,12 +12,12 @@ RRULE:FREQ=MONTHLY;INTERVAL=3
 SUMMARY:Home maintenance: Check fire extinguishers
 DESCRIPTION:The gauge should be in the green. Keep one in the kitchen\, th
  e garage and on each level.\n\nHow often: Every 3 months\nChecklist: https
- ://runningwithtoolshandyman.wordpress.com/home-safety-checklist/\n\nNeed a
+ ://runningwithtoolshandyman.com/home-safety-checklist/\n\nNeed a
   hand? Running With Tools Handyman\nCall or text: (314) 941-4573\nEmail: R
  WThandy@gmail.com\nFree quote: https://runningwithtoolshandyman.wordpress.
  com/request-a-quote/\nServing Lake Wylie\, Clover\, York\, Belmont and Cra
  merton\, SC
-URL:https://runningwithtoolshandyman.wordpress.com/home-safety-checklist/
+URL:https://runningwithtoolshandyman.com/home-safety-checklist/
 BEGIN:VALARM
 ACTION:DISPLAY
 DESCRIPTION:Check fire extinguishers

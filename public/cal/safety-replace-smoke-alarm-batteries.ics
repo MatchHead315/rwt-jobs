@@ -11,12 +11,12 @@ DTEND;VALUE=DATE:20270110
 RRULE:FREQ=YEARLY
 SUMMARY:Home maintenance: Replace smoke alarm batteries
 DESCRIPTION:Skip this if you have sealed 10-year alarms.\n\nHow often: Onc
- e a year\nChecklist: https://runningwithtoolshandyman.wordpress.com/home-s
+ e a year\nChecklist: https://runningwithtoolshandyman.com/home-s
  afety-checklist/\n\nNeed a hand? Running With Tools Handyman\nCall or text
  : (314) 941-4573\nEmail: RWThandy@gmail.com\nFree quote: https://runningwi
  thtoolshandyman.wordpress.com/request-a-quote/\nServing Lake Wylie\, Clove
  r\, York\, Belmont and Cramerton\, SC
-URL:https://runningwithtoolshandyman.wordpress.com/home-safety-checklist/
+URL:https://runningwithtoolshandyman.com/home-safety-checklist/
 BEGIN:VALARM
 ACTION:DISPLAY
 DESCRIPTION:Replace smoke alarm batteries

@@ -12,12 +12,12 @@ RRULE:FREQ=YEARLY
 SUMMARY:Home maintenance: Check alarm expiration dates
 DESCRIPTION:Replace smoke alarms every 10 years. CO alarms usually last 5 
  to 7 years\; check the back for the date.\n\nHow often: Once a year\nCheck
- list: https://runningwithtoolshandyman.wordpress.com/home-safety-checklist
+ list: https://runningwithtoolshandyman.com/home-safety-checklist
  /\n\nNeed a hand? Running With Tools Handyman\nCall or text: (314) 941-457
  3\nEmail: RWThandy@gmail.com\nFree quote: https://runningwithtoolshandyman
  .wordpress.com/request-a-quote/\nServing Lake Wylie\, Clover\, York\, Belm
  ont and Cramerton\, SC
-URL:https://runningwithtoolshandyman.wordpress.com/home-safety-checklist/
+URL:https://runningwithtoolshandyman.com/home-safety-checklist/
 BEGIN:VALARM
 ACTION:DISPLAY
 DESCRIPTION:Check alarm expiration dates

@@ -12,12 +12,12 @@ RRULE:FREQ=MONTHLY;BYDAY=1SA
 SUMMARY:Home maintenance: Run the exhaust fan during and after showers
 DESCRIPTION:Leave it on about 20 minutes. It's the best defense against mo
  ld in our humid Carolina air.\n\nHow often: Every month\nChecklist: https:
- //runningwithtoolshandyman.wordpress.com/keeping-up-with-the-bathroom-main
+ //runningwithtoolshandyman.com/keeping-up-with-the-bathroom-main
  tenance-checklist/\n\nNeed a hand? Running With Tools Handyman\nCall or te
  xt: (314) 941-4573\nEmail: RWThandy@gmail.com\nFree quote: https://running
  withtoolshandyman.wordpress.com/request-a-quote/\nServing Lake Wylie\, Clo
  ver\, York\, Belmont and Cramerton\, SC
-URL:https://runningwithtoolshandyman.wordpress.com/keeping-up-with-the-bat
+URL:https://runningwithtoolshandyman.com/keeping-up-with-the-bat
  hroom-maintenance-checklist/
 BEGIN:VALARM
 ACTION:DISPLAY

@@ -11,13 +11,13 @@ DTEND;VALUE=DATE:20270110
 RRULE:FREQ=YEARLY
 SUMMARY:Home maintenance: Replace smoke alarm batteries
 DESCRIPTION:Replace the alarms themselves every 10 years.\n\nHow often: On
- ce a year\nChecklist: https://runningwithtoolshandyman.wordpress.com/the-u
+ ce a year\nChecklist: https://runningwithtoolshandyman.com/the-u
  ltimate-home-maintenance-checklist-a-comprehensive-guide-to-keeping-your-h
  ome-in-top-shape/\n\nNeed a hand? Running With Tools Handyman\nCall or tex
  t: (314) 941-4573\nEmail: RWThandy@gmail.com\nFree quote: https://runningw
  ithtoolshandyman.wordpress.com/request-a-quote/\nServing Lake Wylie\, Clov
  er\, York\, Belmont and Cramerton\, SC
-URL:https://runningwithtoolshandyman.wordpress.com/the-ultimate-home-maint
+URL:https://runningwithtoolshandyman.com/the-ultimate-home-maint
  enance-checklist-a-comprehensive-guide-to-keeping-your-home-in-top-shape/
 BEGIN:VALARM
 ACTION:DISPLAY

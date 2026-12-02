@@ -12,12 +12,12 @@ RRULE:FREQ=MONTHLY;INTERVAL=3
 SUMMARY:Home maintenance: Check the outside dryer vent flap
 DESCRIPTION:With the dryer running\, you should feel strong airflow and th
  e flap should open. Weak air means a clog.\n\nHow often: Every 3 months\nC
- hecklist: https://runningwithtoolshandyman.wordpress.com/keeping-up-with-t
+ hecklist: https://runningwithtoolshandyman.com/keeping-up-with-t
  he-laundry-room/\n\nNeed a hand? Running With Tools Handyman\nCall or text
  : (314) 941-4573\nEmail: RWThandy@gmail.com\nFree quote: https://runningwi
  thtoolshandyman.wordpress.com/request-a-quote/\nServing Lake Wylie\, Clove
  r\, York\, Belmont and Cramerton\, SC
-URL:https://runningwithtoolshandyman.wordpress.com/keeping-up-with-the-lau
+URL:https://runningwithtoolshandyman.com/keeping-up-with-the-lau
  ndry-room/
 BEGIN:VALARM
 ACTION:DISPLAY

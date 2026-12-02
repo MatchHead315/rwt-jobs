@@ -12,12 +12,12 @@ RRULE:FREQ=MONTHLY;BYDAY=1SA
 SUMMARY:Home maintenance: Test the garage door's auto-reverse
 DESCRIPTION:Lay a piece of wood flat under the door and close it. The door
   should reverse when it touches the wood.\n\nHow often: Every month\nCheck
- list: https://runningwithtoolshandyman.wordpress.com/home-safety-checklist
+ list: https://runningwithtoolshandyman.com/home-safety-checklist
  /\n\nNeed a hand? Running With Tools Handyman\nCall or text: (314) 941-457
  3\nEmail: RWThandy@gmail.com\nFree quote: https://runningwithtoolshandyman
  .wordpress.com/request-a-quote/\nServing Lake Wylie\, Clover\, York\, Belm
  ont and Cramerton\, SC
-URL:https://runningwithtoolshandyman.wordpress.com/home-safety-checklist/
+URL:https://runningwithtoolshandyman.com/home-safety-checklist/
 BEGIN:VALARM
 ACTION:DISPLAY
 DESCRIPTION:Test the garage door's auto-reverse

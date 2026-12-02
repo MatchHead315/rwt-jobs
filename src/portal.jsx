@@ -6,7 +6,7 @@ import { sb, appBase, fmt$, fmtDate, fmtDateTime, STATUS_LABEL, telHref } from '
 import { AddressInput } from './address.jsx';
 
 const BIZ_PHONE = '(314) 941-4573';
-const SITE = 'https://runningwithtoolshandyman.wordpress.com';
+const SITE = 'https://runningwithtoolshandyman.com';
 const rpc = async (fn, args) => {
   const { data, error } = await sb.rpc(fn, args);
   if (error) throw new Error(error.message);

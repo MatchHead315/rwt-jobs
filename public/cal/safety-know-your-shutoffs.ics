@@ -12,12 +12,12 @@ RRULE:FREQ=YEARLY
 SUMMARY:Home maintenance: Know your shutoffs
 DESCRIPTION:Make sure everyone in the house knows where the main water shu
  toff and the electrical panel are.\n\nHow often: Once a year\nChecklist: h
- ttps://runningwithtoolshandyman.wordpress.com/home-safety-checklist/\n\nNe
+ ttps://runningwithtoolshandyman.com/home-safety-checklist/\n\nNe
  ed a hand? Running With Tools Handyman\nCall or text: (314) 941-4573\nEmai
  l: RWThandy@gmail.com\nFree quote: https://runningwithtoolshandyman.wordpr
  ess.com/request-a-quote/\nServing Lake Wylie\, Clover\, York\, Belmont and
   Cramerton\, SC
-URL:https://runningwithtoolshandyman.wordpress.com/home-safety-checklist/
+URL:https://runningwithtoolshandyman.com/home-safety-checklist/
 BEGIN:VALARM
 ACTION:DISPLAY
 DESCRIPTION:Know your shutoffs

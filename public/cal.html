@@ -33,9 +33,9 @@
   let t;
   try { t = (await (await fetch('cal/tasks.json')).json())[slug]; } catch (e) { t = null; }
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const contact = 'Need a hand? Running With Tools Handyman\nCall or text: (314) 941-4573\nEmail: RWThandy@gmail.com\nFree quote: https://runningwithtoolshandyman.wordpress.com/request-a-quote/';
+  const contact = 'Need a hand? Running With Tools Handyman\nCall or text: (314) 941-4573\nEmail: RWThandy@gmail.com\nFree quote: https://runningwithtoolshandyman.com/request-a-quote/';
   if (!t) {
-    app.innerHTML = '<h1>Reminder not found</h1><p>Head back to the <a href="https://runningwithtoolshandyman.wordpress.com/the-ultimate-home-maintenance-checklist-a-comprehensive-guide-to-keeping-your-home-in-top-shape/">home maintenance checklists</a>.</p>';
+    app.innerHTML = '<h1>Reminder not found</h1><p>Head back to the <a href="https://runningwithtoolshandyman.com/the-ultimate-home-maintenance-checklist-a-comprehensive-guide-to-keeping-your-home-in-top-shape/">home maintenance checklists</a>.</p>';
     return;
   }
   document.title = t.title + ' · Add to calendar';
@@ -55,7 +55,7 @@
     <div class="card">
       <h2>Rather have us handle it?</h2>
       <p>Call or text <a href="tel:+13149414573">(314) 941-4573</a><br>Email <a href="mailto:RWThandy@gmail.com">RWThandy@gmail.com</a></p>
-      <a class="btn" href="https://runningwithtoolshandyman.wordpress.com/request-a-quote/">Request a free quote</a>
+      <a class="btn" href="https://runningwithtoolshandyman.com/request-a-quote/">Request a free quote</a>
       <p class="muted"><a href="${esc(t.page)}">← Back to the checklist</a></p>
     </div>`;
 })();
