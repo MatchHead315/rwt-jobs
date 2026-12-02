@@ -15,7 +15,7 @@ function OwnerBar() {
   const h = window.location.hash;
   const on = (p) => (p === '/' ? h === '' || h === '#/' || h.startsWith('#/request') : h.startsWith('#' + p)) ? 'on' : '';
   return (
-    <div className="bar noprint">
+    <div className="bar noprint owner-top">
       <a className="brand brandlink" href={SITE_URL} title="Back to runningwithtoolshandyman.com"><img src={LOGO_URL} alt="" className="brandlogo" /><span>Running With Tools<small>Jobs · back to website</small></span></a>
       <div className="nav">
         <a className={on('/')} href="#/">Jobs</a>
@@ -29,7 +29,25 @@ function OwnerBar() {
     </div>
   );
 }
-export const Page = ({ children }) => (<><OwnerBar /><div className="wrap">{children}</div></>);
+// Phone-only bottom tab bar (top menu is hidden on small screens).
+function TabBar() {
+  const h = window.location.hash;
+  const [more, setMore] = useState(false);
+  const on = (p) => (p === '/' ? h === '' || h === '#/' || h.startsWith('#/request') : h.startsWith('#' + p)) ? ' on' : '';
+  return (<>
+    {more && (<div className="tabmore" onClick={() => setMore(false)}>
+      <a href="#/people">Realtors &amp; landlords</a><a href="#/settings">Settings</a>
+      <a href={SITE_URL}>Website</a><button onClick={() => sb.auth.signOut()}>Sign out</button></div>)}
+    <nav className="tabbar noprint">
+      <a className={'tab' + on('/')} href="#/"><span className="ti">⌂</span>Today</a>
+      <a className={'tab' + on('/new')} href="#/new"><span className="ti">＋</span>New</a>
+      <a className={'tab' + on('/inspection')} href="#/inspections"><span className="ti">☰</span>Inspect</a>
+      <a className={'tab' + on('/subs')} href="#/subs"><span className="ti">⚒</span>Subs</a>
+      <button className={'tab' + (more ? ' on' : '')} onClick={() => setMore(!more)}><span className="ti">⋯</span>More</button>
+    </nav>
+  </>);
+}
+export const Page = ({ children }) => (<><OwnerBar /><div className="wrap owner">{children}</div><TabBar /></>);
 
 export async function q(promise) {
   const { data, error } = await promise;
@@ -422,12 +440,43 @@ export function RequestDetail({ id }) {
       <EstimatesSection req={req} settings={settings} reload={load} />
       <JobsSection req={req} subs={subs} settings={settings} reload={load} />
       <InvoicesSection req={req} settings={settings} reload={load} />
-      <div className="card"><h2>Activity</h2>
+      <details className="card"><summary><h2 style={{ display: 'inline' }}>Activity ({req.activity.length})</h2></summary>
         <div className="timeline">{req.activity.map((a) => <div key={a.id}><strong>{a.event}</strong> <span className="muted">· {a.actor} · {fmtDateTime(a.created_at)}</span>{a.detail ? <div className="muted">{a.detail}</div> : null}</div>)}</div>
-      </div>
+      </details>
       <DeleteJob req={req} />
+      <PhoneActions req={req} c={c} p={p} />
     </Page>
   );
+}
+
+// What the office should do next on this job, for the phone action bar.
+function nextStep(req) {
+  const jobs = (req.jobs || []).filter((j) => j.status !== 'cancelled');
+  if (jobs.some((j) => j.payout_status === 'submitted')) return { label: 'Check photos & pay sub', to: 'step-job' };
+  const open = (req.request_questions || []).filter((x) => !x.answer).length;
+  switch (req.status) {
+    case 'new': return { label: 'Send to a sub', to: 'step-sub' };
+    case 'assigned': return (req.assignments || []).some((a) => a.visit_status === 'requested') ? { label: 'Set visit time', to: 'step-sub' } : open ? { label: 'Answer sub question', to: 'top' } : { label: 'Waiting on sub', to: 'step-sub', quiet: true };
+    case 'priced': return { label: 'Send the estimate', to: 'step-est' };
+    case 'estimate_sent': return { label: 'Waiting on customer', to: 'step-est', quiet: true };
+    case 'approved': return { label: 'Schedule the job', to: 'step-job' };
+    case 'scheduled': case 'in_progress': return { label: 'Work order', to: 'step-job', quiet: true };
+    case 'completed': return { label: 'Send the invoice', to: 'step-inv' };
+    case 'invoiced': return { label: 'Record payment', to: 'step-inv' };
+    default: return null;
+  }
+}
+function PhoneActions({ req, c, p }) {
+  const n = nextStep(req);
+  const go = (id) => (id === 'top' ? window.scrollTo({ top: 0, behavior: 'smooth' }) : document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  const nav = p.pin_lat != null ? navUrl(p.pin_lat, p.pin_lng) : mapHref(`${p.address || ''}, ${p.town || ''}`);
+  return (
+    <div className="actionbar noprint">
+      {c.phone && <a className="ab" href={telHref(c.phone)}>📞<span>Call</span></a>}
+      {c.phone && <a className="ab" href={smsHref(c.phone, `Hi ${first(c.name)}, it's Running With Tools. `)}>💬<span>Text</span></a>}
+      <a className="ab" href={nav} target="_blank" rel="noreferrer">📍<span>Go</span></a>
+      {n && <button className={'abnext' + (n.quiet ? ' quiet' : '')} onClick={() => go(n.to)}>{n.label} →</button>}
+    </div>);
 }
 
 // Permanently delete a job and everything attached to it.
@@ -670,7 +719,7 @@ function SubsSection({ req, subs, settings, reload }) {
     setBusy(false); reload();
   };
   return (
-    <div className="card">
+    <div className="card" id="step-sub">
       <h2>1 · Get a price from a sub</h2>
       {req.assignments.map((a) => {
         const url = link(`/s/${a.token}`);
@@ -768,7 +817,7 @@ function EstimatesSection({ req, settings, reload }) {
     setBusy(false); reload();
   };
   return (
-    <div className="card">
+    <div className="card" id="step-est">
       <h2>2 · Estimate to customer</h2>
       {req.estimates.map((e) => <EstimateEditor key={e.id} est={e} req={req} settings={settings} reload={reload} />)}
       {!req.estimates.some((e) => ['draft', 'sent', 'viewed', 'signed'].includes(e.status)) && (
@@ -913,7 +962,7 @@ function JobsSection({ req, subs, settings, reload }) {
   const active = req.jobs.filter((j) => j.status !== 'cancelled');
   if (!signed && !active.length) return null;
   return (
-    <div className="card">
+    <div className="card" id="step-job">
       <h2>3 · Schedule &amp; work order</h2>
       {proposals.length > 0 && !active.length && (<>
         <p>Customer suggested:</p>
@@ -1033,7 +1082,7 @@ function InvoicesSection({ req, settings, reload }) {
   };
   if (!signed && !req.invoices.length && !['completed', 'invoiced'].includes(req.status)) return null;
   return (
-    <div className="card">
+    <div className="card" id="step-inv">
       <h2>4 · Invoice &amp; payment</h2>
       {req.invoices.map((v) => <InvoiceEditor key={v.id} inv={v} req={req} settings={settings} reload={reload} />)}
       {!hasFinal && <div className="btns"><button className="btn sm" disabled={busy} onClick={createFinal}>Create final invoice{signed ? ' from estimate' : ''}</button></div>}
