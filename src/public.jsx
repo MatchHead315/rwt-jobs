@@ -1,3 +1,4 @@
+import { suggestParts, homeEquipment, partsSearchUrl } from './parts.js';
 import React, { useEffect, useRef, useState } from 'react';
 import { portal, fmt$, fmtDate, fmtDateTime, telHref, mapHref, round2 } from './lib.js';
 import { AddressInput } from './address.jsx';
@@ -445,10 +446,24 @@ export function WorkOrderPage({ token }) {
         {d.scope?.length ? (<table><tbody>{d.scope.map((i, k) => <tr key={k}><td>{i.description}</td><td className="num">{Number(i.qty)}{i.unit ? ' ' + i.unit : ''}</td></tr>)}</tbody></table>) : <p style={{ whiteSpace: 'pre-wrap' }}>{d.description}</p>}
         <p className="small muted">Do only the work listed. Any change must be approved by the office first.</p>
       </div>
+      {(() => {
+        const list = Array.isArray(d.parts) ? d.parts : [];
+        const sugg = suggestParts(p, { description: d.description, work_types: d.work_types }).filter((g) => !list.some((x) => x.item === g.label));
+        if (!list.length && !sugg.length) return null;
+        return (
+          <div className="card" style={{ borderColor: '#000', borderWidth: 2 }}>
+            <h2>Bring this — right part, first trip</h2>
+            {list.length > 0 && <table><tbody>{list.map((x, k) => <tr key={k}><td style={{ width: 28 }}>☐</td><td><strong>{x.item}</strong>{x.model ? <div className="small">{x.model}</div> : null}</td><td className="num">×{x.qty || 1}</td><td className="num noprint">{x.model ? <a className="small" href={partsSearchUrl('', x.model, x.item)} target="_blank" rel="noreferrer">find</a> : null}</td></tr>)}</tbody></table>}
+            {sugg.length > 0 && (<>
+              <p className="small muted" style={{ marginTop: 10 }}>From this home's profile, likely related to this job:</p>
+              {sugg.map((g, k) => <div key={k} className="small" style={{ padding: '3px 0' }}><strong>{g.label}:</strong> {g.detail} {g.search && <a className="noprint" href={g.search} target="_blank" rel="noreferrer">(find parts)</a>}</div>)}
+            </>)}
+          </div>);
+      })()}
       <div className="card">
         <h2>Home profile (fill in while on site)</h2>
         <table><tbody>
-          {[['Home type / stories', p.home_type], ['Year built', p.year_built], ['Water heater', p.water_heater], ['HVAC / filter size', [p.hvac, p.filter_size].filter(Boolean).join(' / ')], ['Roof age', p.roof_age], ['Water / sewer', p.water_sewer], ['Shutoffs & panel', p.shutoffs]].map(([k, v]) => <tr key={k}><th style={{ width: '40%' }}>{k}</th><td>{v || ''}</td></tr>)}
+          {[['Home type / stories', p.home_type], ['Year built', p.year_built], ['Water heater', p.water_heater], ['HVAC / filter size', [p.hvac, p.filter_size].filter(Boolean).join(' / ')], ['Roof age', p.roof_age], ['Water / sewer', p.water_sewer], ['Shutoffs & panel', p.shutoffs], ...homeEquipment(p)].map(([k, v], i) => <tr key={k + i}><th style={{ width: '40%' }}>{k}</th><td>{v || ''}</td></tr>)}
         </tbody></table>
         <p className="small muted">Add anything missing to your completion notes below.</p>
       </div>
@@ -463,6 +478,52 @@ export function WorkOrderPage({ token }) {
           </div>
         </div>) : <div className="ok">Marked complete. Thanks!{j.completion_notes ? <><br /><span className="small">{j.completion_notes}</span></> : null}</div>}
       <div className="btns noprint"><button className="btn alt" onClick={() => window.print()}>Print</button></div>
+    </Shell>
+  );
+}
+
+// ---------------- Tenant problem report (link from a landlord) ----------------
+export function TenantPage({ token }) {
+  const [s] = useLoad(() => portal('tenant_view', { token }), [token]);
+  const [f, setF] = useState({ name: '', phone: '', email: '', location: '', description: '', urgency: 'Within a week', access: '', website: '' });
+  const [done, setDone] = useState(null);
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
+  if (s.loading && !s.data) return <Shell title="Report a problem">Loading…</Shell>;
+  if (s.error) return <Shell title="Report a problem"><div className="err">{s.error}</div></Shell>;
+  const d = s.data;
+  const send = async (e) => {
+    e.preventDefault(); setErr(''); setBusy(true);
+    try { const r = await portal('tenant_submit', { token, ...f }); setDone(r.number || true); }
+    catch (x) { setErr(x.message); }
+    setBusy(false);
+  };
+  if (done) return (
+    <Shell title="Report a problem">
+      <h1>Got it, thanks{f.name ? `, ${f.name.split(' ')[0]}` : ''}.</h1>
+      <div className="ok">Your report{typeof done === 'number' ? ` (#${done})` : ''} is in. We'll check with your landlord and reach out to schedule.</div>
+      <p>For an emergency — active leak, no heat in freezing weather, sparking or burning smell — call us now at <a href={telHref(d.business.phone)}>{d.business.phone}</a>. If there's fire or a gas smell, leave and call 911.</p>
+    </Shell>);
+  return (
+    <Shell title="Report a problem">
+      <h1>Report a maintenance problem</h1>
+      <div className="card soft"><strong>{d.property.nickname ? `${d.property.nickname} · ` : ''}{d.property.address}{d.property.town ? ', ' + d.property.town : ''}</strong>
+        <div className="small">{d.business.name} handles repairs here{d.landlord ? ` for ${d.landlord}` : ''}.</div></div>
+      <p className="small">Emergency (active leak, no heat in freezing weather, electrical sparking)? Call <a href={telHref(d.business.phone)}>{d.business.phone}</a> right away. Fire or gas smell: leave and call 911.</p>
+      <form onSubmit={send}>
+        <div className="row"><div><label>Your name</label><input required value={f.name} onChange={set('name')} autoComplete="name" /></div>
+          <div><label>Mobile phone</label><input required type="tel" value={f.phone} onChange={set('phone')} autoComplete="tel" /></div></div>
+        <label>Email (optional)</label><input type="email" value={f.email} onChange={set('email')} autoComplete="email" />
+        <label>Where is the problem?</label><input value={f.location} onChange={set('location')} placeholder="e.g. upstairs bathroom, kitchen sink" />
+        <label>What's wrong?</label><textarea required value={f.description} onChange={set('description')} placeholder="What's happening, when it started, anything you've tried. You can text photos to us after sending." />
+        <label>How urgent?</label>
+        <select value={f.urgency} onChange={set('urgency')}>{['Emergency (active leak, no heat, safety issue)', 'Within a few days', 'Within a week', 'Whenever is convenient'].map((u) => <option key={u}>{u}</option>)}</select>
+        <label>Best times to come by / pets / access</label><input value={f.access} onChange={set('access')} placeholder="e.g. weekdays after 4pm, friendly dog. Please don't include door or alarm codes." />
+        <input className="hp" tabIndex={-1} autoComplete="off" value={f.website} onChange={set('website')} aria-hidden="true" />
+        {err && <div className="err">{err}</div>}
+        <div className="btns"><button className="btn" disabled={busy}>{busy ? 'Sending…' : 'Send report'}</button></div>
+      </form>
     </Shell>
   );
 }

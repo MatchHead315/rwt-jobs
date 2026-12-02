@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles.css';
 import { sb } from './lib.js';
-import { QuoteForm, SubPage, EstimatePage, InvoicePage, WorkOrderPage } from './public.jsx';
+import { QuoteForm, SubPage, EstimatePage, InvoicePage, WorkOrderPage, TenantPage } from './public.jsx';
 import { Login, Dashboard, RequestDetail, Subs, Settings, NewRequest } from './owner.jsx';
 import { Portal } from './portal.jsx';
 import { People, Inspections, InspectionReview } from './owner_portal.jsx';
@@ -62,6 +62,7 @@ function App() {
   if (a === 'e' && b) return <EstimatePage token={b} />;
   if (a === 'i' && b) return <InvoicePage token={b} />;
   if (a === 'w' && b) return <WorkOrderPage token={b} />;
+  if (a === 't' && b) return <TenantPage token={b} />;
   if (a === 'portal') return <Portal sub={b} id={c} />;
 
   // Owner pages

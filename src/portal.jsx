@@ -31,10 +31,10 @@ function readInvite() {
 function PortalBar({ profile }) {
   return (
     <div className="bar noprint">
-      <a className="brand" href="#/portal">Running With Tools<small>{profile?.role === 'realtor' ? 'Realtor portal' : 'My home'}</small></a>
+      <a className="brand" href="#/portal">Running With Tools<small>{profile?.role === 'realtor' ? 'Realtor portal' : profile?.role === 'landlord' ? 'Landlord portal' : 'My home'}</small></a>
       {profile && (
         <div className="nav">
-          <a href="#/portal">{profile.role === 'realtor' ? 'Properties' : 'My homes'}</a>
+          <a href="#/portal">{profile.role === 'customer' ? 'My homes' : 'Properties'}</a>
           <a href="#/portal/profile">Profile</a>
           <a href={telHref(BIZ_PHONE)}>Call us</a>
           <button className="link" onClick={() => sb.auth.signOut()}>Sign out</button>
@@ -79,7 +79,7 @@ function PortalLogin() {
       <div className="narrow">
         <h1>{invite ? 'Welcome — set up your realtor account' : 'Customer & realtor sign in'}</h1>
         {invite && <div className="ok">You've been invited by Running With Tools. Sign in with Google or create a password using <strong>{invite.email || 'the email we invited'}</strong> and your account is approved right away.</div>}
-        <p className="muted">See past work, keep your home's details in one place, set up maintenance, and request new jobs. Realtors can upload inspection reports for a fast repair estimate.</p>
+        <p className="muted">See past work, keep your home's details in one place, set up maintenance, and request new jobs. Realtors can upload inspection reports for a fast repair estimate. Landlords and property managers can keep every rental in one account and give tenants a link to report problems.</p>
         <button className="btn" style={{ width: '100%', margin: '8px 0 14px' }} onClick={async () => {
           setErr(''); remember();
           const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: appBase() } });
@@ -126,11 +126,13 @@ function Onboard({ session, onDone }) {
         <p className="muted">Signed in as {session.user.email}. Tell us a little about you.</p>
         <label>I am a…</label>
         <div className="chips">
-          {[['customer', 'Homeowner / customer'], ['realtor', 'Realtor']].map(([k, l]) => (
+          {[['customer', 'Homeowner / customer'], ['landlord', 'Landlord / property manager'], ['realtor', 'Realtor']].map(([k, l]) => (
             <span key={k} className={'chip' + (f.role === k ? ' on' : '')} onClick={() => setF((x) => ({ ...x, role: k }))}>{l}</span>))}
         </div>
         <div className="row"><div><label>Full name</label><input required value={f.name} onChange={set('name')} /></div>
           <div><label>Mobile phone</label><input required type="tel" value={f.phone} onChange={set('phone')} /></div></div>
+        {f.role === 'landlord' && (<><label>Company (optional)</label><input value={f.brokerage} onChange={set('brokerage')} placeholder="e.g. Lakeside Rentals LLC" /></>)}
+        {f.role === 'landlord' && <p className="small muted">Add each rental, then send its tenant link so tenants can report problems straight to us. Estimates come to you to approve.</p>}
         {f.role === 'realtor' && (<div className="row">
           <div><label>Brokerage</label><input required value={f.brokerage} onChange={set('brokerage')} /></div>
           <div><label>License # (SC or NC)</label><input value={f.license} onChange={set('license')} /></div></div>)}
@@ -175,7 +177,7 @@ export function Portal({ sub, id }) {
   let page;
   if (sub === 'home' && id) page = <HomePage pid={id} profile={profile} onChange={reload} />;
   else if (sub === 'profile') page = <ProfilePage profile={profile} onSaved={reload} />;
-  else if (sub === 'add') page = profile.role === 'realtor' ? <RealtorAdd /> : <CustomerAdd />;
+  else if (sub === 'add') page = profile.role === 'realtor' ? <RealtorAdd /> : <CustomerAdd landlord={profile.role === 'landlord'} />;
   else page = <Overview ov={st.ov} />;
   return <Frame profile={profile}>{page}</Frame>;
 }
@@ -211,13 +213,14 @@ function Overview({ ov }) {
   const p = ov.profile;
   const homes = ov.homes || [];
   const realtor = p.role === 'realtor';
+  const landlord = p.role === 'landlord';
   const allReqs = homes.flatMap((h) => (h.requests || []).map((r) => ({ ...r, home: h })));
   const actions = allReqs.flatMap((r) => needsAction(r).map((a) => ({ ...a, home: r.home })));
   const jobs = upcomingJobs(allReqs);
   return (
     <>
       <div className="spread"><h1>Hi {String(p.full_name || '').split(' ')[0] || 'there'}</h1>
-        <a className="btn sm" href="#/portal/add">{realtor ? '+ Add a property' : '+ Add a home'}</a></div>
+        <a className="btn sm" href="#/portal/add">{realtor || landlord ? '+ Add a property' : '+ Add a home'}</a></div>
       {actions.length > 0 && (<div className="card" style={{ borderColor: '#000', borderWidth: 2 }}>
         <h2>Needs your attention</h2>
         {actions.map((a, k) => <div key={k} className="spread" style={{ padding: '6px 0' }}><span>{a.label}<span className="small muted"> · {a.home.address}</span></span><a className="btn sm" href={a.href}>{a.kind === 'invoice' ? 'Pay' : realtor ? 'View' : 'Review & sign'}</a></div>)}
@@ -225,7 +228,8 @@ function Overview({ ov }) {
       {jobs.length > 0 && (<div className="card soft"><h2>Coming up</h2>
         {jobs.map((j, k) => <div key={k}><strong>{fmtDateTime(j.scheduled_start)}</strong> — Job #{j.req.number} at {j.req.home.address}</div>)}</div>)}
       {!homes.length && (<div className="card soft">
-        {realtor ? <p>Add a listing or a buyer's new home to upload an inspection report and get a repair estimate.</p>
+        {landlord ? <p>Add your first rental. Each one gets its own tenant link, so tenants can report problems straight to us and you approve the estimate.</p>
+          : realtor ? <p>Add a listing or a buyer's new home to upload an inspection report and get a repair estimate.</p>
           : <p>No homes on your account yet. Add your home to keep its details and maintenance plan here, or <a href="#/quote">request a quote</a>.</p>}
       </div>)}
       {homes.map((h) => {
@@ -233,7 +237,8 @@ function Overview({ ov }) {
         const open = reqs.filter((r) => !isDone(r) && r.status !== 'cancelled').length;
         return (
           <a key={h.id} className="card" href={`#/portal/home/${h.id}`} style={{ display: 'block', textDecoration: 'none' }}>
-            <div className="spread"><h2 style={{ margin: 0 }}>{h.address}{h.town ? ', ' + h.town : ''}</h2><span className="btn sm alt">Open</span></div>
+            <div className="spread"><h2 style={{ margin: 0 }}>{h.nickname ? `${h.nickname} · ` : ''}{h.address}{h.town ? ', ' + h.town : ''}</h2><span className="btn sm alt">Open</span></div>
+            {landlord && <div className="small">Tenant: {h.tenant_name || '—'} · {reqs.filter((r) => r.status === 'new').length} new report{reqs.filter((r) => r.status === 'new').length === 1 ? '' : 's'}</div>}
             {realtor && <div className="small">Client: {h.client_name || '—'}{h.client_side ? ` (${h.client_side})` : ''}{h.closing_date ? ` · Closing ${fmtDate(h.closing_date)}` : ''}{h.repair_deadline ? ` · Repairs due ${fmtDate(h.repair_deadline)}` : ''}</div>}
             <div className="small muted">{open} open job{open === 1 ? '' : 's'} · {reqs.filter(isDone).length} completed{realtor ? ` · ${(h.inspections || []).length} inspection upload${(h.inspections || []).length === 1 ? '' : 's'}` : ''}</div>
           </a>);
@@ -243,22 +248,29 @@ function Overview({ ov }) {
 }
 
 // ---------- add home / property ----------
-function CustomerAdd() {
-  const [f, setF] = useState({ address: '', town: '', zip: '' });
+function CustomerAdd({ landlord }) {
+  const [f, setF] = useState({ address: '', town: '', zip: '', nickname: '', tenant_name: '', tenant_phone: '' });
   const [err, setErr] = useState('');
   const save = async (e) => {
     e.preventDefault(); setErr('');
-    try { const pid = await rpc('add_my_home', { p_address: f.address, p_town: f.town, p_zip: f.zip }); window.location.hash = `/portal/home/${pid}`; }
+    try {
+      const pid = await rpc('add_my_home', { p_address: f.address, p_town: f.town, p_zip: f.zip, p_nickname: f.nickname || null, p_tenant_name: f.tenant_name || null, p_tenant_phone: f.tenant_phone || null });
+      window.location.hash = `/portal/home/${pid}`;
+    }
     catch (x) { setErr(x.message); }
   };
   return (
-    <form className="narrow" onSubmit={save}><h1>Add a home</h1>
+    <form className="narrow" onSubmit={save}><h1>{landlord ? 'Add a rental property' : 'Add a home'}</h1>
+      {landlord && (<><label>Nickname (optional)</label><input value={f.nickname} onChange={(e) => setF({ ...f, nickname: e.target.value })} placeholder="e.g. Oak St duplex – Unit B" /></>)}
       <label>Street address</label>
       <AddressInput required value={f.address} onText={(t) => setF((x) => ({ ...x, address: t }))} onPick={(a) => setF((x) => ({ ...x, address: a.street, town: a.town || x.town, zip: a.zip || x.zip }))} />
       <div className="row"><div><label>Town</label><input value={f.town} onChange={(e) => setF({ ...f, town: e.target.value })} /></div>
         <div><label>ZIP</label><input value={f.zip} onChange={(e) => setF({ ...f, zip: e.target.value })} /></div></div>
+      {landlord && (<div className="row">
+        <div><label>Current tenant (optional)</label><input value={f.tenant_name} onChange={(e) => setF({ ...f, tenant_name: e.target.value })} /></div>
+        <div><label>Tenant phone (optional)</label><input type="tel" value={f.tenant_phone} onChange={(e) => setF({ ...f, tenant_phone: e.target.value })} /></div></div>)}
       {err && <div className="err">{err}</div>}
-      <div className="btns"><button className="btn">Add home</button><a className="btn alt" href="#/portal">Cancel</a></div>
+      <div className="btns"><button className="btn">{landlord ? 'Add property' : 'Add home'}</button><a className="btn alt" href="#/portal">Cancel</a></div>
     </form>
   );
 }
@@ -312,8 +324,9 @@ function ProfilePage({ profile, onSaved }) {
     <div className="narrow">
       <h1>Profile</h1>
       <form className="card" onSubmit={save}>
-        <div className="small muted">Email: {profile.email} · {profile.role === 'realtor' ? 'Realtor' : 'Customer'}</div>
+        <div className="small muted">Email: {profile.email} · {profile.role === 'realtor' ? 'Realtor' : profile.role === 'landlord' ? 'Landlord / property manager' : 'Customer'}</div>
         <div className="row"><div><label>Full name</label><input value={f.name} onChange={set('name')} /></div><div><label>Mobile phone</label><input value={f.phone} onChange={set('phone')} /></div></div>
+        {profile.role === 'landlord' && <><label>Company</label><input value={f.brokerage} onChange={set('brokerage')} /></>}
         {profile.role === 'realtor' && <div className="row"><div><label>Brokerage</label><input value={f.brokerage} onChange={set('brokerage')} /></div><div><label>License #</label><input value={f.license} onChange={set('license')} /></div></div>}
         <div className="btns"><button className="btn sm">Save</button></div>
       </form>
@@ -332,6 +345,7 @@ const TABS = [['work', 'Work history'], ['profile', 'Home profile'], ['plan', 'M
 
 function HomePage({ pid, profile }) {
   const realtor = profile.role === 'realtor';
+  const landlord = profile.role === 'landlord';
   const [d, setD] = useState(null);
   const [err, setErr] = useState('');
   const [tab, setTab] = useState(realtor ? 'inspect' : 'work');
@@ -340,14 +354,15 @@ function HomePage({ pid, profile }) {
   if (err) return <div className="err">{err}</div>;
   if (!d) return <p>Loading…</p>;
   const p = d.property;
-  const tabs = realtor ? [['inspect', 'Inspection → estimate'], ...TABS] : TABS;
+  const tabs = realtor ? [['inspect', 'Inspection → estimate'], ...TABS] : landlord ? [...TABS.slice(0, 1), ['tenant', 'Tenant link'], ...TABS.slice(1)] : TABS;
   return (
     <>
       <p className="small"><a href="#/portal">← Back</a></p>
-      <h1>{p.address}{p.town ? ', ' + p.town : ''}</h1>
+      <h1>{p.nickname ? `${p.nickname} · ` : ''}{p.address}{p.town ? ', ' + p.town : ''}</h1>
       {realtor && d.client && <p className="small">Client: <strong>{d.client.name}</strong>{p.client_side ? ` (${p.client_side})` : ''}{d.client.phone ? ` · ${d.client.phone}` : ''}{d.client.email ? ` · ${d.client.email}` : ''}</p>}
       <div className="tabs">{tabs.map(([k, l]) => <button key={k} className={'btn sm' + (tab === k ? '' : ' alt')} onClick={() => setTab(k)}>{l}</button>)}</div>
       {tab === 'inspect' && <InspectionTab pid={pid} d={d} reload={load} />}
+      {tab === 'tenant' && <TenantTab pid={pid} p={p} reload={load} />}
       {tab === 'work' && <WorkTab d={d} role={profile.role} />}
       {tab === 'profile' && <HomeProfileTab pid={pid} p={p} realtor={realtor} reload={load} />}
       {tab === 'plan' && <PlanTab pid={pid} plan={d.plan} reload={load} />}
@@ -549,6 +564,42 @@ function RequestTab({ pid, reload }) {
       {err && <div className="err">{err}</div>}
       <div className="btns"><button className="btn">Send request</button></div>
     </form>
+  );
+}
+
+// ---- landlord: tenant report link ----
+function TenantTab({ pid, p, reload }) {
+  const [f, setF] = useState({ nickname: p.nickname || '', tenant_name: p.tenant_name || '', tenant_phone: p.tenant_phone || '' });
+  const [msg, setMsg] = useState('');
+  const [copied, setCopied] = useState(false);
+  const url = `${appBase()}#/t/${p.tenant_token}`;
+  const first = String(f.tenant_name || '').split(' ')[0];
+  const text = `Hi${first ? ' ' + first : ''}, for any maintenance problems at ${p.address}, you can report them here and Running With Tools Handyman will reach out to schedule: ${url}`;
+  const copy = async (t) => { try { await navigator.clipboard.writeText(t); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* ignore */ } };
+  return (
+    <>
+      <div className="card">
+        <h2>Tenant problem-report link</h2>
+        <p className="small">Give this to your tenant. They can report a problem without an account; it comes to us and shows up under Work history here. Estimates still come to you to approve.</p>
+        <div className="linkbox"><input readOnly value={url} onFocus={(e) => e.target.select()} /><button className="btn sm" onClick={() => copy(url)}>{copied ? 'Copied' : 'Copy'}</button></div>
+        <div className="btns">
+          {f.tenant_phone && <a className="btn sm" href={`sms:${f.tenant_phone.replace(/[^\d+]/g, '')}?&body=${encodeURIComponent(text)}`}>Text it to {first || 'tenant'}</a>}
+          <button className="btn sm alt" onClick={() => copy(text)}>Copy message</button>
+          <button className="btn sm alt" onClick={async () => {
+            if (!window.confirm('Make a new link? The old link will stop working (use this when a tenant moves out).')) return;
+            try { await rpc('new_tenant_link', { pid }); await reload(); setMsg('New link made. The old one no longer works.'); } catch (x) { setMsg(x.message); }
+          }}>New link (tenant moved out)</button>
+        </div>
+      </div>
+      <form className="card" onSubmit={async (e) => { e.preventDefault(); try { await rpc('update_home_profile', { pid, d: f }); setMsg('Saved.'); reload(); } catch (x) { setMsg(x.message); } }}>
+        <h2>Property &amp; tenant</h2>
+        <label>Nickname</label><input value={f.nickname} onChange={(e) => setF({ ...f, nickname: e.target.value })} placeholder="e.g. Oak St duplex – Unit B" />
+        <div className="row"><div><label>Tenant name</label><input value={f.tenant_name} onChange={(e) => setF({ ...f, tenant_name: e.target.value })} /></div>
+          <div><label>Tenant phone</label><input type="tel" value={f.tenant_phone} onChange={(e) => setF({ ...f, tenant_phone: e.target.value })} /></div></div>
+        <div className="btns"><button className="btn sm">Save</button></div>
+      </form>
+      {msg && <div className="ok">{msg}</div>}
+    </>
   );
 }
 

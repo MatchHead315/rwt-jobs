@@ -81,11 +81,12 @@ export function People() {
   };
   const realtors = (rows || []).filter((p) => p.role === 'realtor');
   const customers = (rows || []).filter((p) => p.role === 'customer');
+  const landlords = (rows || []).filter((p) => p.role === 'landlord');
   const pending = realtors.filter((p) => p.status === 'pending');
   const welcome = (p) => `Hi ${String(p.full_name || '').split(' ')[0] || 'there'}, your Running With Tools realtor account is approved. Sign in here: ${window.location.origin + window.location.pathname}#/portal`;
   return (
     <Page>
-      <h1>Realtors &amp; portal accounts</h1>
+      <h1>Realtors, landlords &amp; portal accounts</h1>
       {err && <div className="err">{err}</div>}
       <Invites onChange={load} />
       {!rows ? <p>Loading…</p> : (<>
@@ -106,6 +107,10 @@ export function People() {
               <td className="num">{p.status === 'active'
                 ? <><a className="btn sm alt" href={`sms:${String(p.phone || '').replace(/[^\d+]/g, '')}?&body=${encodeURIComponent(welcome(p))}`}>Text welcome</a> <button className="btn sm alt" onClick={() => setStatus(p, 'rejected')}>Turn off</button></>
                 : <button className="btn sm alt" onClick={() => setStatus(p, 'active')}>Turn on</button>}</td></tr>))}</tbody></table>
+        <h2 style={{ marginTop: 24 }}>Landlords &amp; property managers ({landlords.length})</h2>
+        {landlords.length ? <table><thead><tr><th>Name</th><th>Company</th><th className="hide-sm">Contact</th><th className="hide-sm">Joined</th></tr></thead>
+          <tbody>{landlords.map((p) => <tr key={p.user_id}><td>{p.full_name}</td><td>{p.brokerage}</td><td className="hide-sm small">{p.email}<br />{p.phone}</td><td className="hide-sm small">{fmtDate(p.created_at)}</td></tr>)}</tbody></table>
+          : <p className="small muted">None yet. Landlords sign up at the portal and choose "Landlord / property manager" (no approval needed).</p>}
         <h2 style={{ marginTop: 24 }}>Customer accounts ({customers.length})</h2>
         <table><thead><tr><th>Name</th><th>Email</th><th className="hide-sm">Phone</th><th className="hide-sm">Joined</th></tr></thead>
           <tbody>{customers.map((p) => <tr key={p.user_id}><td>{p.full_name}</td><td className="small">{p.email}</td><td className="hide-sm">{p.phone}</td><td className="hide-sm small">{fmtDate(p.created_at)}</td></tr>)}</tbody></table>

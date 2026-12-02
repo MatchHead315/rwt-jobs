@@ -148,6 +148,7 @@ async function subView(token: string) {
       number: r.number, work_types: r.work_types, description: r.description, urgency: r.urgency,
       customer_first_name: (r.customers?.name || "").split(" ")[0],
       address: p?.address, town: p?.town, access_notes: p?.access_notes, home_type: p?.home_type, year_built: p?.year_built,
+      appliances: p?.appliances ?? [], filter_size: p?.filter_size, parts: r.parts ?? [],
     },
     items: items ?? [],
   });
@@ -337,7 +338,7 @@ async function invoiceCheckout(token: string) {
 }
 
 async function getJob(token: string) {
-  const { data } = await db.from("jobs").select("*, subcontractors(name), requests(id, number, description, work_types, customers(name, phone), properties(*))").eq("token", token).single();
+  const { data } = await db.from("jobs").select("*, subcontractors(name), requests(id, number, description, work_types, parts, customers(name, phone), properties(*))").eq("token", token).single();
   return data;
 }
 
@@ -353,9 +354,12 @@ async function jobView(token: string) {
     scopeText = e?.scope_text ?? null;
   }
   const s = await settings();
-  const r = j.requests, p = r.properties;
+  const r = j.requests;
+  // never hand out the tenant link or map pin through a work order
+  const { tenant_token: _t, lat: _a, lng: _b, place_id: _c, ...p } = r.properties ?? {};
   return json({
     business: { name: s.business_name, phone: s.business_phone },
+    parts: r.parts ?? [],
     job: { status: j.status, scheduled_start: j.scheduled_start, scheduled_end: j.scheduled_end, instructions: j.instructions, completion_notes: j.completion_notes },
     sub: j.subcontractors, request_number: r.number, work_types: r.work_types, description: r.description,
     customer: r.customers, property: p, scope, scope_text: scopeText,
@@ -379,6 +383,50 @@ async function jobUpdate(token: string, b: Record<string, unknown>) {
   return json({ ok: true });
 }
 
+// ---------- tenant problem reports (link a landlord gives their tenant) ----------
+async function getTenantProperty(token: string) {
+  if (!/^[a-f0-9]{30,64}$/.test(token)) return null;
+  const { data } = await db.from("properties").select("id, address, town, nickname, customer_id, realtor_user_id, tenant_name, customers(name)").eq("tenant_token", token).maybeSingle();
+  return data;
+}
+
+async function tenantView(token: string) {
+  const p = await getTenantProperty(token);
+  if (!p) return fail("This link isn't active anymore. Please ask your landlord for a new one.", 404);
+  const s = await settings();
+  return json({
+    business: { name: s.business_name, phone: s.business_phone },
+    property: { address: p.address, town: p.town, nickname: p.nickname },
+    landlord: (p.customers as { name?: string } | null)?.name ?? null,
+  });
+}
+
+async function tenantSubmit(token: string, b: Record<string, unknown>) {
+  if (str(b.website)) return json({ ok: true }); // honeypot
+  const p = await getTenantProperty(token);
+  if (!p) return fail("This link isn't active anymore. Please ask your landlord for a new one.", 404);
+  const name = str(b.name, 120), phone = str(b.phone, 40), description = str(b.description, 4000);
+  if (!name || !phone || !description) return fail("Please add your name, phone number and what's wrong.");
+  // simple flood guard: at most 5 tenant reports per property per day
+  const since = new Date(Date.now() - 864e5).toISOString();
+  const { count } = await db.from("requests").select("id", { count: "exact", head: true }).eq("property_id", p.id).eq("source", "tenant report").gte("created_at", since);
+  if ((count ?? 0) >= 5) return fail("We've already received several reports today. Please call us.", 429);
+  const urgency = str(b.urgency, 80) || "Within a week";
+  const where = str(b.location, 200);
+  const access = str(b.access, 500);
+  const { data: r, error } = await db.from("requests").insert({
+    customer_id: p.customer_id, property_id: p.id, realtor_user_id: p.realtor_user_id,
+    work_types: ["Tenant report"], urgency, source: "tenant report", returning_customer: true,
+    description: `${where ? where + ": " : ""}${description}`,
+    internal_notes: `Reported by tenant ${name}, ${phone}${str(b.email, 200) ? ", " + str(b.email, 200) : ""}.${access ? " Access: " + access : ""} Confirm with the landlord before starting paid work.`,
+  }).select("id, number").single();
+  if (error) return fail("Could not save the report. Please call us.", 500);
+  await log(r.id, "tenant", "Tenant reported a problem", `${name} · ${p.address}`);
+  const s = await settings();
+  await emailOwner(`Tenant report #${r.number}: ${p.address}`, `${name} (${phone}) reported:\n${where ? where + ": " : ""}${description}\nUrgency: ${urgency}\nAccess: ${access}\n\nOpen: ${appLink(s, `/request/${r.id}`)}`);
+  return json({ ok: true, number: r.number });
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return fail("Method not allowed", 405);
@@ -399,6 +447,8 @@ Deno.serve(async (req) => {
       case "invoice_checkout": return await invoiceCheckout(token);
       case "job_view": return await jobView(token);
       case "job_update": return await jobUpdate(token, b);
+      case "tenant_view": return await tenantView(token);
+      case "tenant_submit": return await tenantSubmit(token, b);
       default: return fail("Unknown action");
     }
   } catch (err) {

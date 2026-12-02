@@ -3,6 +3,7 @@ import {
   sb, link, appBase, fmt$, fmtDate, fmtDateTime, telHref, smsHref, mailHref, mapHref, round2, lineTotal, totalsFor, STATUS_LABEL,
 } from './lib.js';
 import { AddressInput } from './address.jsx';
+import { suggestParts, partsSearchUrl } from './parts.js';
 
 // ---------------- shared bits ----------------
 function OwnerBar() {
@@ -163,6 +164,7 @@ export function Dashboard() {
     <Page>
       <div className="spread"><h1>Jobs</h1><a className="btn sm" href="#/new">+ New request</a></div>
       {err && <div className="err">{err}</div>}
+      <ReviewQueue />
       <div className="tabs">{FILTERS.map(([k, label]) => <button key={k} className={'btn sm' + (filter === k ? '' : ' alt')} onClick={() => setFilter(k)}>{label} ({counts[k] || 0})</button>)}</div>
       <input placeholder="Search name, phone, address, job #" value={search} onChange={(e) => setSearch(e.target.value)} style={{ marginBottom: 12 }} />
       {!rows ? <p>Loading…</p> : !shown.length ? <p className="muted">Nothing here.</p> : (
@@ -176,6 +178,46 @@ export function Dashboard() {
           </a>))}</div>)}
       <p className="small muted" style={{ marginTop: 30 }}>Customer quote form: <a href="#/quote">{link('/quote')}</a></p>
     </Page>
+  );
+}
+
+// ---------------- Review requests (a day after a job is completed) ----------------
+function reviewMsg(name, business, url) {
+  const f = String(name || '').trim().split(' ')[0];
+  return `Hi${f ? ' ' + f : ''}, thanks for choosing ${business}! If you were happy with the work, a quick Google review helps a small local business a lot: ${url}`;
+}
+function ReviewQueue() {
+  const [rows, setRows] = useState([]);
+  const [st, setSt] = useState(null);
+  const load = async () => {
+    try {
+      const [r, s] = await Promise.all([
+        q(sb.from('review_requests').select('*, requests(number)').eq('status', 'pending').lte('due_at', new Date().toISOString()).order('due_at')),
+        q(sb.from('settings').select('business_name, google_review_url, review_requests_on').eq('id', 1).single()),
+      ]);
+      setRows(r); setSt(s);
+    } catch { /* ignore */ }
+  };
+  useEffect(() => { load(); }, []);
+  if (!st || !st.review_requests_on || !rows.length) return null;
+  const mark = async (r, status, method) => {
+    await sb.from('review_requests').update({ status, method: method || null, sent_at: status === 'sent' ? new Date().toISOString() : null }).eq('id', r.id);
+    if (status === 'sent') await sb.from('activity').insert({ request_id: r.request_id, actor: 'owner', event: 'Review request sent', detail: method });
+    load();
+  };
+  return (
+    <div className="card" style={{ borderColor: '#000', borderWidth: 2 }}>
+      <h2>Ask for a review ({rows.length})</h2>
+      <p className="small muted">Jobs finished about a day ago. Tap "Text it" to open the message on your phone, then send.</p>
+      {rows.map((r) => (
+        <div key={r.id} className="spread" style={{ padding: '6px 0', borderBottom: '1px solid #eee' }}>
+          <span><strong>{r.name}</strong> <span className="small muted">· Job #{r.requests?.number} · {r.phone}{r.ok_to_text ? '' : ' · hasn’t opted in to texts'}</span></span>
+          <span className="btns" style={{ marginTop: 0 }}>
+            <a className="btn sm" href={smsHref(r.phone, reviewMsg(r.name, st.business_name, st.google_review_url))} onClick={() => setTimeout(() => mark(r, 'sent', 'manual text'), 500)}>Text it</a>
+            <button className="btn sm alt" onClick={() => mark(r, 'skipped')}>Skip</button>
+          </span>
+        </div>))}
+    </div>
   );
 }
 
@@ -258,7 +300,7 @@ export function RequestDetail({ id }) {
     <Page>
       <a href="#/" className="small noprint">← All jobs</a>
       <div className="spread" style={{ marginTop: 6 }}>
-        <h1>#{req.number} · {c.name}</h1>
+        <h1>#{req.number} · {c.name}{req.source === 'tenant report' ? <span className="badge" style={{ marginLeft: 8, verticalAlign: 'middle' }}>Tenant report</span> : null}</h1>
         <select value={req.status} onChange={(e) => setStatus(e.target.value)} style={{ width: 'auto' }}>
           {Object.entries(STATUS_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
       </div>
@@ -275,6 +317,7 @@ export function RequestDetail({ id }) {
         <InternalNotes req={req} reload={load} />
       </div>
       <HomeProfile property={p} reload={load} />
+      <PartsSection req={req} property={p} reload={load} />
       <SubsSection req={req} subs={subs} settings={settings} reload={load} />
       <EstimatesSection req={req} settings={settings} reload={load} />
       <JobsSection req={req} subs={subs} settings={settings} reload={load} />
@@ -296,6 +339,51 @@ function InternalNotes({ req, reload }) {
   </>);
 }
 
+// ----- Right part, first trip -----
+function PartsSection({ req, property, reload }) {
+  const [list, setList] = useState(Array.isArray(req.parts) ? req.parts : []);
+  const [item, setItem] = useState('');
+  const [saved, setSaved] = useState('');
+  useEffect(() => setList(Array.isArray(req.parts) ? req.parts : []), [req.parts]);
+  const sugg = suggestParts(property, req);
+  const save = async (next) => {
+    setList(next);
+    const { error } = await sb.from('requests').update({ parts: next }).eq('id', req.id);
+    setSaved(error ? error.message : 'Saved — shows on the work order.');
+  };
+  const add = (p) => save([...list, { item: p.item, model: p.model || '', qty: p.qty || 1, have: false }]);
+  const has = (label) => list.some((x) => x.item === label);
+  return (
+    <div className="card">
+      <h2>Parts to bring</h2>
+      {sugg.length > 0 ? (<>
+        <p className="small muted">Matched from this home's profile and the job description:</p>
+        {sugg.map((g, k) => (
+          <div key={k} className="spread" style={{ padding: '6px 0', borderBottom: '1px solid #eee' }}>
+            <span><strong>{g.label}</strong> <span className="small">{g.detail}</span></span>
+            <span className="btns" style={{ marginTop: 0 }}>
+              {g.search && <a className="btn sm alt" href={g.search} target="_blank" rel="noreferrer">Find parts</a>}
+              <button className="btn sm alt" disabled={has(g.label)} onClick={() => add({ item: g.label, model: [g.brand, g.model || g.detail].filter(Boolean).join(' ') })}>{has(g.label) ? 'Added' : '+ List'}</button>
+            </span>
+          </div>))}
+      </>) : <p className="small muted">No appliance, filter or paint details on file match this job yet. Add model numbers in the home profile (or ask the customer to add them in their portal) and matches show up here.</p>}
+      <h3 style={{ marginTop: 14 }}>Parts list</h3>
+      {list.length ? (<table className="items"><tbody>{list.map((x, k) => (
+        <tr key={k}>
+          <td><input type="checkbox" checked={!!x.have} onChange={(e) => save(list.map((y, j) => (j === k ? { ...y, have: e.target.checked } : y)))} title="Have it / picked up" /></td>
+          <td style={{ textDecoration: x.have ? 'line-through' : 'none' }}>{x.item}{x.model ? <div className="small muted">{x.model}</div> : null}</td>
+          <td style={{ width: 70 }}><input type="number" min="1" value={x.qty} onChange={(e) => setList(list.map((y, j) => (j === k ? { ...y, qty: e.target.value } : y)))} onBlur={() => save(list)} /></td>
+          <td className="num">{x.model && <a className="small" href={partsSearchUrl('', x.model, x.item)} target="_blank" rel="noreferrer">find</a>} <button className="link small" onClick={() => save(list.filter((_, j) => j !== k))}>remove</button></td>
+        </tr>))}</tbody></table>) : <p className="small muted">Nothing on the list yet.</p>}
+      <div className="row" style={{ marginTop: 8 }}>
+        <input placeholder="Add a part (e.g. Moen 1225 cartridge)" value={item} onChange={(e) => setItem(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && item.trim()) { add({ item: item.trim() }); setItem(''); } }} />
+        <button className="btn sm" style={{ flex: '0 0 auto' }} disabled={!item.trim()} onClick={() => { add({ item: item.trim() }); setItem(''); }}>Add</button>
+      </div>
+      {saved && <div className="small muted" style={{ marginTop: 6 }}>{saved}</div>}
+    </div>
+  );
+}
+
 const PROFILE_FIELDS = [['home_type', 'Home type'], ['stories', 'Stories'], ['year_built', 'Year built'], ['features', 'Basement / crawl / attic / garage'],
   ['water_heater', 'Water heater (type / age)'], ['hvac', 'HVAC (age)'], ['filter_size', 'HVAC filter size'], ['roof_age', 'Roof age'],
   ['water_sewer', 'Water / sewer'], ['shutoffs', 'Shutoffs & panel location'], ['landlord_contact', 'Landlord contact'], ['access_notes', 'Access notes']];
@@ -309,6 +397,9 @@ function HomeProfile({ property, reload }) {
   return (
     <div className="card">
       <div className="spread"><h2 style={{ margin: 0 }}>Home profile</h2><button className="link" onClick={() => setOpen((o) => !o)}>{open ? 'Close' : `Edit (${filled}/${PROFILE_FIELDS.length} filled)`}</button></div>
+      {(property.nickname || property.tenant_name) && <div className="small" style={{ marginTop: 6 }}>{property.nickname ? <strong>{property.nickname}</strong> : null}{property.tenant_name ? ` · Tenant: ${property.tenant_name}${property.tenant_phone ? ' ' + property.tenant_phone : ''}` : ''}</div>}
+      {(Array.isArray(property.appliances) && property.appliances.length > 0) && <div className="small" style={{ marginTop: 6 }}><strong>Appliances:</strong> {property.appliances.map((a) => [a.item, a.brand, a.model].filter(Boolean).join(' ')).join(' · ')}</div>}
+      {(Array.isArray(property.paint_colors) && property.paint_colors.length > 0) && <div className="small" style={{ marginTop: 4 }}><strong>Paint:</strong> {property.paint_colors.map((c) => `${c.room || ''}: ${[c.brand, c.color, c.sheen].filter(Boolean).join(' ')}`).join(' · ')}</div>}
       {open && (<>
         <div className="grid2">{PROFILE_FIELDS.map(([k, label]) => <div key={k}><label>{label}</label><input value={f[k] || ''} onChange={(e) => setF((x) => ({ ...x, [k]: e.target.value }))} /></div>)}</div>
         <div className="btns"><button className="btn sm" onClick={async () => {
@@ -774,6 +865,13 @@ export function Settings() {
         </div>
         <label>Pricing notes for the AI</label>
         <textarea value={f.ai_pricing_notes || ''} onChange={set('ai_pricing_notes')} placeholder="e.g. We don't do roofing or panel work. GFCI swap is 0.5 hr. Use Lowe's prices." />
+        <h2 style={{ marginTop: 24 }}>Google review requests</h2>
+        <label className="check"><input type="checkbox" checked={!!f.review_requests_on} onChange={(e) => setF((x) => ({ ...x, review_requests_on: e.target.checked }))} /> Ask customers for a Google review after each completed job</label>
+        <div className="row">
+          <div style={{ flex: '3 1 300px' }}><label>Google review link</label><input value={f.google_review_url || ''} onChange={set('google_review_url')} placeholder="https://g.page/r/…/review" /></div>
+          <div><label>Hours after completion</label><input type="number" min="1" value={f.review_delay_hours ?? 24} onChange={set('review_delay_hours')} /></div>
+        </div>
+        <p className="small muted">Best link: in your Google Business Profile, choose "Ask for reviews" and copy that link — it opens the review box directly. Texts go out automatically once a texting service is connected; until then they wait on your Jobs page for one-tap sending.</p>
         <label>Payment instructions (shown on invoices)</label><textarea value={f.payment_instructions} onChange={set('payment_instructions')} />
         <label>Standard agreement (copied onto each new estimate)</label>
         <textarea style={{ minHeight: 400, fontSize: '.85rem' }} value={f.agreement_text} onChange={set('agreement_text')} />
