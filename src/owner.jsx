@@ -49,31 +49,72 @@ function SendBox({ url, phone, email, smsText, subject, emailText }) {
 
 // ---------------- Login ----------------
 export function Login() {
+  const [mode, setMode] = useState('password');
   const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [sent, setSent] = useState(false);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const go = async (e) => {
     e.preventDefault(); setErr(''); setBusy(true);
+    if (mode === 'password') {
+      const { error } = await sb.auth.signInWithPassword({ email: email.trim(), password });
+      setBusy(false);
+      if (error) setErr(error.message === 'Invalid login credentials' ? 'Wrong email or password. If you haven\'t set a password yet, use "Email me a link" once, then set one in Settings.' : error.message);
+      return;
+    }
     const { error } = await sb.auth.signInWithOtp({ email: email.trim(), options: { emailRedirectTo: appBase() } });
     setBusy(false);
-    if (error) setErr(error.message); else setSent(true);
+    if (error) setErr(/rate limit/i.test(error.message) ? 'Too many sign-in emails for now (limit 2 per hour). Try again in a little while, or sign in with your password.' : error.message);
+    else setSent(true);
   };
   return (
     <>
       <div className="bar"><div className="brand">Running With Tools<small>Office sign in</small></div></div>
       <div className="wrap narrow">
         <h1>Sign in</h1>
+        <div className="tabs">
+          <button className={'btn sm' + (mode === 'password' ? '' : ' alt')} onClick={() => { setMode('password'); setErr(''); }}>Password</button>
+          <button className={'btn sm' + (mode === 'link' ? '' : ' alt')} onClick={() => { setMode('link'); setErr(''); }}>Email me a link</button>
+        </div>
         {sent ? <div className="ok">Check your email for a sign-in link and tap it. It works on any device.</div> : (
           <form onSubmit={go}>
             <label>Email</label>
-            <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
+            <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" />
+            {mode === 'password' && (<><label>Password</label>
+              <input type="password" required value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" /></>)}
             {err && <div className="err">{err}</div>}
-            <div className="btns"><button className="btn" disabled={busy}>Email me a sign-in link</button></div>
+            <div className="btns"><button className="btn" disabled={busy}>{mode === 'password' ? 'Sign in' : 'Email me a sign-in link'}</button></div>
           </form>)}
         <p className="small muted" style={{ marginTop: 30 }}>Customers: <a href="#/quote">request a quote here</a>.</p>
       </div>
     </>
+  );
+}
+
+function PasswordCard() {
+  const [pw, setPw] = useState('');
+  const [pw2, setPw2] = useState('');
+  const [msg, setMsg] = useState('');
+  const save = async (e) => {
+    e.preventDefault();
+    if (pw.length < 10) return setMsg('Use at least 10 characters.');
+    if (pw !== pw2) return setMsg("Passwords don't match.");
+    const { error } = await sb.auth.updateUser({ password: pw });
+    setMsg(error ? error.message : 'Password saved. You can now sign in with email + password.');
+    if (!error) { setPw(''); setPw2(''); }
+  };
+  return (
+    <form className="card" onSubmit={save}>
+      <h2>Your sign-in password</h2>
+      <p className="small muted">Set a password so you don't need an email link each time.</p>
+      <div className="row">
+        <div><label>New password</label><input type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} /></div>
+        <div><label>Type it again</label><input type="password" autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} /></div>
+      </div>
+      {msg && <div className="small" style={{ marginTop: 8 }}>{msg}</div>}
+      <div className="btns"><button className="btn sm">Save password</button></div>
+    </form>
   );
 }
 
@@ -701,6 +742,7 @@ export function Settings() {
   return (
     <Page>
       <h1>Settings</h1>
+      <PasswordCard />
       <div className="card">
         <div className="row"><div><label>Business name</label><input value={f.business_name} onChange={set('business_name')} /></div><div><label>Phone</label><input value={f.business_phone} onChange={set('business_phone')} /></div><div><label>Email</label><input value={f.business_email} onChange={set('business_email')} /></div></div>
         <label>Service area</label><input value={f.service_area} onChange={set('service_area')} />
