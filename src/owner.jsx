@@ -4,6 +4,8 @@ import {
 } from './lib.js';
 import { AddressInput } from './address.jsx';
 import { suggestParts, partsSearchUrl } from './parts.js';
+import { questionsFor, QuestionBlock, AnswerList } from './questions.jsx';
+import { MediaGrid } from './public.jsx';
 
 // ---------------- shared bits ----------------
 function OwnerBar() {
@@ -151,7 +153,8 @@ export function Dashboard() {
     (async () => {
       try {
         const data = await q(sb.from('requests').select(`id, number, status, urgency, work_types, description, created_at, updated_at, customers(name, phone), properties(address, town),
-          assignments(status, visit_status, visit_date, visit_window, subcontractors(name)),
+          assignments(id, status, visit_status, visit_date, visit_window, subcontractors(name)),
+          request_questions(answer, assignment_id),
           jobs(id, status, scheduled_start, sub_amount, payout_status, subcontractors(name)),
           invoices(status, invoice_totals(total, paid))`).order('created_at', { ascending: false }).limit(500));
         setRows(data);
@@ -181,7 +184,7 @@ export function Dashboard() {
         <h2 id="do" className="bighead">Do now</h2>
         {!board.doNow.length && <div className="bigcard quiet">You're all caught up.</div>}
         {board.doNow.map(({ r, what, btn }) => (
-          <a key={r.id} className="bigcard" href={`#/request/${r.id}`}>
+          <a key={r.id + what} className="bigcard" href={`#/request/${r.id}`}>
             <div className="bigmain">
               <div className="bigwhat">{what}{/emergency/i.test(r.urgency || '') && <span className="badge urgent" style={{ marginLeft: 8 }}>Emergency</span>}</div>
               <div className="bigwho">#{r.number} · {r.customers?.name}</div>
@@ -251,6 +254,11 @@ function buildBoard(rows) {
         const t = new Date(a.visit_date + 'T12:00:00').getTime();
         if (t >= now - 864e5 && t <= week) coming.push({ r, t, when: `${fmtDate(a.visit_date)}${a.visit_window ? ', ' + a.visit_window : ''}`, label: `Estimate visit (${sub(a)})` });
       }
+    }
+    const openQ = (r.request_questions || []).filter((x) => !x.answer);
+    if (openQ.length && !['cancelled', 'closed', 'paid'].includes(r.status)) {
+      const a = (r.assignments || []).find((x) => x.id === openQ[0].assignment_id);
+      doNow.push({ r, what: `${sub(a)} has ${openQ.length > 1 ? openQ.length + ' questions' : 'a question'} for ${r.customers?.name?.split(' ')[0] || 'the customer'} — nudge them`, btn: 'Nudge' });
     }
     for (const j of r.jobs || []) {
       if (j.payout_status === 'submitted') doNow.push({ r, what: `Photos in — release ${j.subcontractors?.name || 'the sub'}'s pay${j.sub_amount != null ? ' (' + fmt$(j.sub_amount) + ')' : ''}`, btn: 'Check photos' });
@@ -361,6 +369,7 @@ export function RequestDetail({ id }) {
           estimates(*, estimate_items(*), signatures(signer_name, signed_at, signature_png, doc_hash, ip), time_proposals(*)),
           jobs(*, subcontractors(name, phone, email)),
           invoices(*, invoice_items(*), payments(*)),
+          request_questions(*),
           activity(*)`).eq('id', id).single()),
         q(sb.from('subcontractors').select('*').eq('active', true).order('name')),
         q(sb.from('settings').select('*').eq('id', 1).single()),
@@ -399,6 +408,7 @@ export function RequestDetail({ id }) {
           <div><label>Urgency</label>{/emergency/i.test(req.urgency || '') ? <span className="badge urgent">{req.urgency}</span> : req.urgency || '—'}</div>
         </div>
         <label>Description</label><div style={{ whiteSpace: 'pre-wrap' }}>{req.description}</div>
+        <CustomerInfo req={req} c={c} settings={settings} reload={load} />
         <TrackerBox req={req} c={c} settings={settings} />
         <InternalNotes req={req} reload={load} />
       </div>
@@ -413,6 +423,62 @@ export function RequestDetail({ id }) {
       </div>
     </Page>
   );
+}
+
+// Photos, job-type answers and sub questions that came in from the customer.
+function CustomerInfo({ req, c, settings, reload }) {
+  const [media, setMedia] = useState([]);
+  const [editing, setEditing] = useState(false);
+  const [answers, setAnswers] = useState(req.answers || {});
+  const [reply, setReply] = useState({});
+  useEffect(() => {
+    (async () => {
+      const { data: docs } = await sb.from('documents').select('id, storage_path, mime, created_at').eq('request_id', req.id).is('job_id', null).like('storage_path', '%/req-%').order('created_at');
+      if (!docs?.length) return setMedia([]);
+      const { data } = await sb.storage.from('docs').createSignedUrls(docs.map((x) => x.storage_path), 3600);
+      setMedia(docs.map((x, i) => ({ id: x.id, mime: x.mime, url: data?.[i]?.signedUrl })));
+    })();
+  }, [req.id]);
+  const qs = [...(req.request_questions || [])].sort((a, b) => a.created_at.localeCompare(b.created_at));
+  const open = qs.filter((x) => !x.answer);
+  const subName = (aid) => (req.assignments || []).find((a) => a.id === aid)?.subcontractors?.name || 'Sub';
+  const trackUrl = req.track_token ? link(`/track/${req.track_token}`) : '';
+  const nudge = `Hi ${first(c.name)}, it's ${settings.business_name}. Our tech has a quick question about job #${req.number} so we can price it right: "${open[0]?.question || ''}" You can answer here: ${trackUrl}`;
+  const answerFor = async (x) => {
+    const a = (reply[x.id] || '').trim();
+    if (!a) return;
+    await sb.from('request_questions').update({ answer: a, answered_by: 'office', answered_at: new Date().toISOString() }).eq('id', x.id);
+    await logActivity(req.id, 'Office answered a question for the customer', `${x.question.slice(0, 80)} → ${a.slice(0, 120)}`);
+    reload();
+  };
+  const saveAnswers = async () => {
+    await sb.from('requests').update({ answers }).eq('id', req.id);
+    await logActivity(req.id, 'Job questions updated by office');
+    setEditing(false); reload();
+  };
+  const hasAnswers = Object.values(req.answers || {}).some(Boolean);
+  return (<>
+    <label>Job questions {!editing && <button className="link small" onClick={() => { setAnswers(req.answers || {}); setEditing(true); }}>{hasAnswers ? 'edit' : 'fill in (phone/website requests)'}</button>}</label>
+    {!editing ? (hasAnswers ? <AnswerList answers={req.answers} /> : <div className="small muted">No answers yet. The customer can answer from their tracker.</div>) : (<>
+      <QuestionBlock sets={questionsFor(req.work_types, req.description)} answers={answers} onChange={setAnswers} />
+      <div className="btns"><button className="btn sm" onClick={saveAnswers}>Save answers</button><button className="btn sm alt" onClick={() => setEditing(false)}>Cancel</button></div>
+    </>)}
+    <label>Customer photos &amp; videos ({media.length})</label>
+    {media.length ? <MediaGrid media={media} /> : <div className="small muted">None yet. They can add them from their tracker link.</div>}
+    {qs.length > 0 && (<>
+      <label>Questions from the sub {open.length > 0 && <span className="badge urgent">{open.length} waiting</span>}</label>
+      {qs.map((x) => (
+        <div key={x.id} style={{ borderTop: '1px solid #eee', padding: '6px 0' }}>
+          <div><strong>{subName(x.assignment_id)}:</strong> {x.question}</div>
+          {x.answer ? <div className="small">→ {x.answer} <span className="muted">({x.answered_by === 'office' ? 'answered by office' : 'customer'}{x.answered_at ? ', ' + fmtDateTime(x.answered_at) : ''})</span></div> : (
+            <div className="row" style={{ alignItems: 'flex-end' }}>
+              <div style={{ flex: '3 1 240px' }}><input value={reply[x.id] || ''} onChange={(e) => setReply({ ...reply, [x.id]: e.target.value })} placeholder="They called? Type their answer here" /></div>
+              <div style={{ flex: '0 0 auto' }}><button className="btn sm alt" onClick={() => answerFor(x)}>Answer for them</button></div>
+            </div>)}
+        </div>))}
+      {open.length > 0 && c.phone && trackUrl && <div className="btns"><a className="btn sm" href={smsHref(c.phone, nudge)}>Text {first(c.name)} a nudge</a><a className="btn sm alt" href={telHref(c.phone)}>Call</a></div>}
+    </>)}
+  </>);
 }
 
 function TrackerBox({ req, c, settings }) {

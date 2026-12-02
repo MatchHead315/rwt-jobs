@@ -108,5 +108,6 @@ td.num, th.num { text-align: right; white-space: nowrap; }
 .photogrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; margin-top: 8px; }
 .ph { position: relative; aspect-ratio: 1; background: #f2f2f2; border: 1px solid #ddd; overflow: hidden; display: flex; align-items: center; justify-content: center; }
 .ph img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ph video { width: 100%; height: 100%; object-fit: cover; display: block; background: #000; }
 .phx { position: absolute; top: 4px; right: 4px; background: #000; color: #fff; border: 0; width: 26px; height: 26px; font-weight: 800; cursor: pointer; }
 label.btn input[hidden] { display: none; }

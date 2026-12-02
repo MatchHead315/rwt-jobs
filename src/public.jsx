@@ -2,6 +2,7 @@ import { suggestParts, homeEquipment, partsSearchUrl } from './parts.js';
 import React, { useEffect, useRef, useState } from 'react';
 import { sb, portal, fmt$, fmtDate, fmtDateTime, telHref, mapHref, round2, CUSTOMER_STAGE, fmtVisit } from './lib.js';
 import { AddressInput } from './address.jsx';
+import { questionsFor, QuestionBlock, AnswerList } from './questions.jsx';
 
 const BIZ = 'Running With Tools Handyman';
 const BIZ_PHONE = '(314) 941-4573';
@@ -29,6 +30,43 @@ function Shell({ title, children, narrow = true }) {
   return (<><PublicBar title={title} /><div className={'wrap' + (narrow ? ' narrow' : '')}>{children}</div></>);
 }
 
+// ---------- photos / videos attached to a request (via the tracker link) ----------
+const MAX_MB = 50;
+async function uploadRequestMedia(track, files, onStep) {
+  let media = null;
+  const list = [...(files || [])];
+  for (let i = 0; i < list.length; i++) {
+    const f = list[i];
+    if (f.size > MAX_MB * 1024 * 1024) throw new Error(`${f.name} is over ${MAX_MB} MB. Try a shorter video.`);
+    onStep?.(`Uploading ${i + 1} of ${list.length}…`);
+    const mime = f.type || (/\.mov$/i.test(f.name) ? 'video/quicktime' : 'image/jpeg');
+    const u = await portal('track_media_url', { token: track, mime });
+    const { error } = await sb.storage.from('docs').uploadToSignedUrl(u.path, u.upload_token, f, { contentType: mime });
+    if (error) throw new Error(error.message);
+    const r = await portal('track_media_saved', { token: track, path: u.path, filename: f.name, mime, size: f.size });
+    media = r.media;
+  }
+  return media;
+}
+
+export function MediaGrid({ media }) {
+  if (!media?.length) return null;
+  return (
+    <div className="photogrid">{media.map((m) => (
+      <div key={m.id} className="ph">{!m.url ? <span className="small">file</span>
+        : String(m.mime || '').startsWith('video/') ? <video src={m.url} controls playsInline preload="metadata" />
+          : <a href={m.url} target="_blank" rel="noreferrer"><img src={m.url} alt="Customer photo" loading="lazy" /></a>}</div>))}
+    </div>);
+}
+
+function MediaPicker({ files, setFiles }) {
+  return (
+    <div>
+      <label className="btn alt" style={{ margin: '6px 0' }}>+ Add photos or a video<input type="file" accept="image/*,video/*" multiple hidden onChange={(e) => { setFiles([...files, ...e.target.files].slice(0, 10)); e.target.value = ''; }} /></label>
+      {files.length > 0 && <div className="small">{files.map((f, i) => <div key={i}>{f.type.startsWith('video/') ? '🎥' : '📷'} {f.name} <button type="button" className="link" onClick={() => setFiles(files.filter((_, j) => j !== i))}>remove</button></div>)}</div>}
+    </div>);
+}
+
 // ================= Quote request form =================
 const WORK = ['Carpentry', 'Painting', 'Drywall', 'Plumbing', 'Electrical', 'Doors / windows', 'Outdoor / deck / fence', 'General repairs / to-do list', 'Other'];
 const TOWNS = ['Lake Wylie', 'Clover', 'York', 'Belmont', 'Cramerton', 'Other nearby area'];
@@ -52,6 +90,9 @@ export function QuoteForm() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [done, setDone] = useState(null);
+  const [answers, setAnswers] = useState({});
+  const [files, setFiles] = useState([]);
+  const [upMsg, setUpMsg] = useState('');
   const set = (k) => (v) => setF((x) => ({ ...x, [k]: v }));
   const toggleWork = (w) => setF((x) => ({ ...x, work_types: x.work_types.includes(w) ? x.work_types.filter((y) => y !== w) : [...x.work_types, w] }));
 
@@ -64,8 +105,13 @@ export function QuoteForm() {
     if (!f.contact_method) return setErr('Please pick the best way to reach you.');
     setBusy(true);
     try {
-      const r = await portal('intake', { ...f, returning: f.returning.startsWith('Yes') });
-      setDone({ number: r.number, track: r.track });
+      const r = await portal('intake', { ...f, answers, returning: f.returning.startsWith('Yes') });
+      let note = '';
+      if (files.length && r.track) {
+        try { await uploadRequestMedia(r.track, files, setUpMsg); note = `${files.length} photo${files.length > 1 ? 's/videos' : ''} added to your request.`; }
+        catch (x) { note = `Your request went through, but a file didn't upload (${x.message}). You can add it from your job tracker.`; }
+      }
+      setDone({ number: r.number, track: r.track, note });
       window.scrollTo(0, 0);
     } catch (e2) { setErr(e2.message); } finally { setBusy(false); }
   };
@@ -74,10 +120,11 @@ export function QuoteForm() {
     <Shell title="Request a quote">
       <h1>Thanks, we got your request!</h1>
       <p>We'll reach out soon to talk through the job and set up your free estimate.</p>
+      {done.note && <div className="ok">{done.note}</div>}
       {done.track && <div className="card" style={{ borderColor: '#000', borderWidth: 2 }}><strong>Track your job{done.number ? ` #${done.number}` : ''}</strong>
         <p className="small" style={{ margin: '4px 0 10px' }}>See where your request is, pick an estimate visit time, sign your estimate and pay — all from one link. Bookmark it or save it in your notes.</p>
         <a className="btn" href={`#/track/${done.track}`}>Open my job tracker</a></div>}
-      <div className="card soft"><strong>Have photos of the problem?</strong><br />Text them to <a href={`sms:+13149414573`}>{BIZ_PHONE}</a> with your name. They help us quote accurately.</div>
+      {!files.length && <div className="card soft"><strong>Have photos of the problem?</strong><br />Add them from your job tracker, or text them to <a href={`sms:+13149414573`}>{BIZ_PHONE}</a> with your name. They help us quote accurately.</div>}
     </Shell>
   );
 
@@ -97,6 +144,13 @@ export function QuoteForm() {
           <div className="chips">{WORK.map((w) => <span key={w} className={'chip' + (f.work_types.includes(w) ? ' on' : '')} onClick={() => toggleWork(w)}>{w}</span>)}</div>
           <label>Describe the problem or project</label>
           <textarea required value={f.description} onChange={(e) => set('description')(e.target.value)} placeholder="e.g. Kitchen faucet drips constantly, and the cabinet door under the sink won't close." />
+          {f.work_types.length > 0 && (<div className="card soft" style={{ marginTop: 10 }}>
+            <strong>A few quick questions</strong> <span className="small muted">(optional — helps us price it without a second trip)</span>
+            <QuestionBlock sets={questionsFor(f.work_types, f.description)} answers={answers} onChange={setAnswers} />
+          </div>)}
+          <label>Photos or a short video (optional)</label>
+          <p className="small muted" style={{ margin: 0 }}>A wide shot plus a close-up works best. Any model numbers or labels help too.</p>
+          <MediaPicker files={files} setFiles={setFiles} />
           <label>How soon do you need it?</label>
           <Radio name="urg" options={URGENCY} value={f.urgency} onChange={set('urgency')} />
         </div>
@@ -126,7 +180,7 @@ export function QuoteForm() {
           <p className="small muted">Please don't include alarm codes, lockbox codes or payment details. We'll get anything like that by phone.</p>
         </div>
         {err && <div className="err">{err}</div>}
-        <button className="btn" disabled={busy} style={{ width: '100%' }}>{busy ? 'Sending…' : 'Get my free quote'}</button>
+        <button className="btn" disabled={busy} style={{ width: '100%' }}>{busy ? (upMsg || 'Sending…') : 'Get my free quote'}</button>
       </form>
     </Shell>
   );
@@ -182,8 +236,11 @@ export function SubPage({ token }) {
         </div>
         <label>Description</label><div style={{ whiteSpace: 'pre-wrap' }}>{r.description}</div>
         {r.access_notes && (<><label>Access notes</label><div style={{ whiteSpace: 'pre-wrap' }}>{r.access_notes}</div></>)}
+        {Object.keys(r.answers || {}).length > 0 && (<><label>Customer's answers</label><AnswerList answers={r.answers} /></>)}
+        {(d.media || []).length > 0 && (<><label>Customer's photos &amp; videos ({d.media.length})</label><MediaGrid media={d.media} /></>)}
       </div>
 
+      <AskCustomer token={token} questions={d.questions || []} closed={['declined', 'withdrawn'].includes(d.status)} />
       <SubVisitCard token={token} d={d} reload={reload} />
       <div className="card">
         <h2>Your price</h2>
@@ -218,6 +275,35 @@ export function SubPage({ token }) {
       <p className="small muted">Questions? Call the office at <a href={telHref(d.business?.phone)}>{d.business?.phone}</a>.</p>
     </Shell>
   );
+}
+
+function AskCustomer({ token, questions, closed }) {
+  const [qs, setQs] = useState(questions);
+  const [q, setQ] = useState('');
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => setQs(questions), [questions]);
+  const send = async () => {
+    setErr(''); setBusy(true);
+    try { const r = await portal('sub_ask', { token, question: q }); setQs(r.questions); setQ(''); } catch (x) { setErr(x.message); }
+    setBusy(false);
+  };
+  if (closed && !qs.length) return null;
+  return (
+    <div className="card">
+      <h2>Ask the customer</h2>
+      <p className="small muted" style={{ marginTop: 0 }}>Need a detail before you price it? Your question shows up on the customer's job tracker. The office sees it too and will nudge them.</p>
+      {qs.map((x) => (
+        <div key={x.id} style={{ borderTop: '1px solid #ddd', padding: '8px 0' }}>
+          <div><strong>Q:</strong> {x.question}</div>
+          {x.answer ? <div className="ok" style={{ margin: '4px 0 0' }}><strong>A:</strong> {x.answer}</div> : <div className="small muted">Waiting for an answer…</div>}
+        </div>))}
+      {!closed && (<>
+        <textarea value={q} onChange={(e) => setQ(e.target.value)} placeholder="e.g. Can you send a photo of the label on the water heater? Is there attic access above the hallway?" />
+        {err && <div className="err">{err}</div>}
+        <div className="btns"><button className="btn" disabled={busy || q.trim().length < 2} onClick={send}>{busy ? 'Sending…' : 'Send question'}</button></div>
+      </>)}
+    </div>);
 }
 
 const VISIT_WINDOWS = ['Morning (8–12)', 'Afternoon (12–4)', 'Evening (4–8)', 'Any time'];
@@ -341,7 +427,7 @@ export function SubHome({ token }) {
       </div>
       {!todo && !d.visits.length && <div className="bigcard quiet" style={{ marginTop: 20 }}>Nothing waiting on you right now. New jobs from {d.business.name} show up here.</div>}
       {d.to_price.length > 0 && <h2 className="bighead">Price these</h2>}
-      {d.to_price.map((x) => <Card key={x.token} href={`#/s/${x.token}`} x={x} what={/emergency/i.test(x.urgency || '') ? 'Urgent — needs a price' : 'Needs your price'} btn="Price it" />)}
+      {d.to_price.map((x) => <Card key={x.token} href={`#/s/${x.token}`} x={x} what={(d.answered || []).includes(x.token) ? 'Customer answered your question' : /emergency/i.test(x.urgency || '') ? 'Urgent — needs a price' : 'Needs your price'} btn="Price it" />)}
       {d.visits.length > 0 && <h2 className="bighead">Estimate visits</h2>}
       {d.visits.map((x) => <Card key={x.token} href={`#/s/${x.token}`} x={x}
         what={x.status === 'confirmed' ? `Visit: ${fmtVisit(x.date, x.window)}` : 'Visit time being confirmed'} btn={x.status === 'confirmed' ? 'Open' : null} quiet={x.status !== 'confirmed'} />)}
@@ -399,6 +485,7 @@ export function TrackPage({ token }) {
       <div className="small muted">Job #{r.number} · {r.address}{r.town ? ', ' + r.town : ''}{(r.work_types || []).length ? ' · ' + r.work_types.join(', ') : ''}</div>
       {d.stage === 'cancelled' && <div className="err">This job was cancelled. Questions? Call <a href={telHref(d.business.phone)}>{d.business.phone}</a>.</div>}
 
+      <TrackQuestions token={token} d={d} />
       {d.visit?.status === 'choose' && (
         <div className="card" style={{ borderColor: '#000', borderWidth: 2, marginTop: 14 }}>
           <h2>Pick a time for your free estimate visit</h2>
@@ -429,11 +516,79 @@ export function TrackPage({ token }) {
             </div>);
         })}
       </div>
+      {d.can_add && <TrackAddInfo token={token} d={d} />}
       {(d.done_photos || []).length > 0 && (<div className="card"><h2>Your finished job</h2><div className="photogrid">{d.done_photos.map((u, i) => u && <div key={i} className="ph"><a href={u} target="_blank" rel="noreferrer"><img src={u} alt="Finished work" loading="lazy" /></a></div>)}</div></div>)}
       {d.stage === 'complete' && !unpaid.length && <div className="ok">All done — thanks for choosing {d.business.name}!</div>}
       <p className="small muted" style={{ marginTop: 20 }}>Questions? Call or text <a href={telHref(d.business.phone)}>{d.business.phone}</a> and mention job #{r.number}.</p>
     </Shell>
   );
+}
+
+function TrackQuestions({ token, d }) {
+  const [qs, setQs] = useState(d.questions || []);
+  const [draft, setDraft] = useState({});
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState('');
+  useEffect(() => setQs(d.questions || []), [d.questions]);
+  if (!qs.length) return null;
+  const open = qs.filter((x) => !x.answer);
+  const send = async (id) => {
+    setErr(''); setBusy(id);
+    try { const r = await portal('track_answer_question', { token, id, answer: draft[id] || '' }); setQs(r.questions); }
+    catch (x) { setErr(x.message); }
+    setBusy('');
+  };
+  return (
+    <div className="card" style={open.length ? { borderColor: '#000', borderWidth: 2, marginTop: 14 } : { marginTop: 14 }}>
+      <h2>{open.length ? `We have ${open.length === 1 ? 'a question' : open.length + ' questions'} about your job` : 'Questions about your job'}</h2>
+      {open.length > 0 && <p className="small" style={{ marginTop: 0 }}>Answering helps us price it right the first time.</p>}
+      {qs.map((x) => (
+        <div key={x.id} style={{ borderTop: '1px solid #ddd', padding: '8px 0' }}>
+          <div><strong>{x.question}</strong></div>
+          {x.answer ? <div className="small">Your answer: {x.answer}</div> : (<>
+            <textarea value={draft[x.id] || ''} onChange={(e) => setDraft({ ...draft, [x.id]: e.target.value })} placeholder="Type your answer" />
+            <div className="btns"><button className="btn sm" disabled={busy === x.id || !(draft[x.id] || '').trim()} onClick={() => send(x.id)}>{busy === x.id ? 'Sending…' : 'Send answer'}</button></div>
+          </>)}
+        </div>))}
+      {open.length > 0 && <p className="small muted">Need to show us? Add a photo below.</p>}
+      {err && <div className="err">{err}</div>}
+    </div>);
+}
+
+function TrackAddInfo({ token, d }) {
+  const [media, setMedia] = useState(d.media || []);
+  const [answers, setAnswers] = useState(d.answers || {});
+  const [msg, setMsg] = useState({ ok: '', err: '', step: '' });
+  const [saving, setSaving] = useState(false);
+  const sets = questionsFor(d.request.work_types, d.request.description);
+  const pick = async (files) => {
+    setMsg({ ok: '', err: '', step: 'Starting…' });
+    try { const m = await uploadRequestMedia(token, files, (step) => setMsg((x) => ({ ...x, step }))); if (m) setMedia(m); setMsg({ ok: 'Added. Thanks!', err: '', step: '' }); }
+    catch (x) { setMsg({ ok: '', err: x.message, step: '' }); }
+  };
+  const save = async () => {
+    setSaving(true); setMsg({ ok: '', err: '', step: '' });
+    try { const r = await portal('track_answers', { token, answers }); setAnswers(r.answers); setMsg({ ok: 'Answers saved. Thanks!', err: '', step: '' }); }
+    catch (x) { setMsg({ ok: '', err: x.message, step: '' }); }
+    setSaving(false);
+  };
+  return (<>
+    <div className="card">
+      <h2>Photos &amp; videos</h2>
+      <p className="small muted" style={{ marginTop: 0 }}>A wide shot plus a close-up works best. Labels and model numbers help us bring the right part the first time.</p>
+      <MediaGrid media={media} />
+      <label className="btn alt" style={{ marginTop: 8 }}>+ Add photos or a video<input type="file" accept="image/*,video/*" multiple hidden disabled={!!msg.step} onChange={(e) => { pick(e.target.files); e.target.value = ''; }} /></label>
+      {msg.step && <p className="small"><strong>{msg.step}</strong></p>}
+    </div>
+    <div className="card">
+      <h2>Help us price it</h2>
+      <p className="small muted" style={{ marginTop: 0 }}>Optional quick questions about the job.</p>
+      <QuestionBlock sets={sets} answers={answers} onChange={setAnswers} />
+      <div className="btns"><button className="btn sm" disabled={saving} onClick={save}>{saving ? 'Saving…' : 'Save answers'}</button></div>
+    </div>
+    {msg.err && <div className="err">{msg.err}</div>}
+    {msg.ok && <div className="ok">{msg.ok}</div>}
+  </>);
 }
 
 // ================= Signature pad =================
@@ -709,6 +864,9 @@ export function WorkOrderPage({ token }) {
 export function TenantPage({ token }) {
   const [s] = useLoad(() => portal('tenant_view', { token }), [token]);
   const [f, setF] = useState({ name: '', phone: '', email: '', location: '', description: '', urgency: 'Within a week', access: '', website: '' });
+  const [answers, setAnswers] = useState({});
+  const [files, setFiles] = useState([]);
+  const [upMsg, setUpMsg] = useState('');
   const [done, setDone] = useState(null);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
@@ -718,7 +876,15 @@ export function TenantPage({ token }) {
   const d = s.data;
   const send = async (e) => {
     e.preventDefault(); setErr(''); setBusy(true);
-    try { const r = await portal('tenant_submit', { token, ...f }); setDone({ number: r.number, track: r.track }); }
+    try {
+      const r = await portal('tenant_submit', { token, ...f, answers });
+      let note = '';
+      if (files.length && r.track) {
+        try { await uploadRequestMedia(r.track, files, setUpMsg); note = 'Your photos were added.'; }
+        catch (x) { note = `Your report went through, but a file didn't upload (${x.message}). You can add it from the tracker.`; }
+      }
+      setDone({ number: r.number, track: r.track, note });
+    }
     catch (x) { setErr(x.message); }
     setBusy(false);
   };
@@ -726,6 +892,7 @@ export function TenantPage({ token }) {
     <Shell title="Report a problem">
       <h1>Got it, thanks{f.name ? `, ${f.name.split(' ')[0]}` : ''}.</h1>
       <div className="ok">Your report{done.number ? ` (#${done.number})` : ''} is in. We'll check with your landlord and reach out to schedule.</div>
+      {done.note && <p className="small">{done.note}</p>}
       {done.track && <p><a className="btn" href={`#/track/${done.track}`}>Track this repair</a></p>}
       <p>For an emergency — active leak, no heat in freezing weather, sparking or burning smell — call us now at <a href={telHref(d.business.phone)}>{d.business.phone}</a>. If there's fire or a gas smell, leave and call 911.</p>
     </Shell>);
@@ -740,13 +907,17 @@ export function TenantPage({ token }) {
           <div><label>Mobile phone</label><input required type="tel" value={f.phone} onChange={set('phone')} autoComplete="tel" /></div></div>
         <label>Email (optional)</label><input type="email" value={f.email} onChange={set('email')} autoComplete="email" />
         <label>Where is the problem?</label><input value={f.location} onChange={set('location')} placeholder="e.g. upstairs bathroom, kitchen sink" />
-        <label>What's wrong?</label><textarea required value={f.description} onChange={set('description')} placeholder="What's happening, when it started, anything you've tried. You can text photos to us after sending." />
+        <label>What's wrong?</label><textarea required value={f.description} onChange={set('description')} placeholder="What's happening, when it started, anything you've tried." />
+        <label>Photos or a short video (optional)</label>
+        <MediaPicker files={files} setFiles={setFiles} />
+        <div className="card soft" style={{ marginTop: 10 }}><strong>Quick questions</strong> <span className="small muted">(optional)</span>
+          <QuestionBlock sets={questionsFor([], `${f.location} ${f.description}`)} answers={answers} onChange={setAnswers} /></div>
         <label>How urgent?</label>
         <select value={f.urgency} onChange={set('urgency')}>{['Emergency (active leak, no heat, safety issue)', 'Within a few days', 'Within a week', 'Whenever is convenient'].map((u) => <option key={u}>{u}</option>)}</select>
         <label>Best times to come by / pets / access</label><input value={f.access} onChange={set('access')} placeholder="e.g. weekdays after 4pm, friendly dog. Please don't include door or alarm codes." />
         <input className="hp" tabIndex={-1} autoComplete="off" value={f.website} onChange={set('website')} aria-hidden="true" />
         {err && <div className="err">{err}</div>}
-        <div className="btns"><button className="btn" disabled={busy}>{busy ? 'Sending…' : 'Send report'}</button></div>
+        <div className="btns"><button className="btn" disabled={busy}>{busy ? (upMsg || 'Sending…') : 'Send report'}</button></div>
       </form>
     </Shell>
   );

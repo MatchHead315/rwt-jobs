@@ -66,6 +66,57 @@ function totals(items: Item[], taxPct: number) {
   return { subtotal, tax, total: money(subtotal + tax) };
 }
 
+// Job-type answers: { "Plumbing: Is water leaking right now?": "Slow drip", ... }
+function cleanAnswers(v: unknown) {
+  const out: Record<string, string> = {};
+  if (v && typeof v === "object" && !Array.isArray(v)) {
+    for (const [k, a] of Object.entries(v as Record<string, unknown>).slice(0, 24)) {
+      const key = str(k, 160), val = str(a, 300);
+      if (key && val) out[key] = val;
+    }
+  }
+  return out;
+}
+
+// Photos/videos a customer attaches to a request (before any job exists)
+const MEDIA = /^(image\/(jpeg|png|webp|heic|heif)|video\/(mp4|quicktime|webm))$/;
+async function requestMedia(rid: string) {
+  const { data: docs } = await db.from("documents").select("id, storage_path, mime, created_at").eq("request_id", rid).is("job_id", null).like("storage_path", "%/req-%").order("created_at");
+  if (!docs?.length) return [];
+  const { data: urls } = await db.storage.from("docs").createSignedUrls(docs.map((d) => d.storage_path), 3600);
+  return docs.map((d, i) => ({ id: d.id, mime: d.mime, url: urls?.[i]?.signedUrl ?? null }));
+}
+async function requestMediaUrl(rid: string, pid: string | null, mimeIn: unknown) {
+  if (!pid) return fail("This request has no address on file. Please call us.", 409);
+  const mime = str(mimeIn, 60).toLowerCase();
+  if (!MEDIA.test(mime)) return fail("Please add a photo (JPG, PNG, HEIC) or a short video (MP4/MOV).");
+  const { count } = await db.from("documents").select("id", { count: "exact", head: true }).eq("request_id", rid).is("job_id", null);
+  if ((count ?? 0) >= 20) return fail("That's the limit for this request (20 photos or videos).", 409);
+  const ext = ({ "image/jpeg": "jpg", "video/quicktime": "mov" } as Record<string, string>)[mime] ?? mime.split("/")[1];
+  const { data, error } = await db.storage.from("docs").createSignedUploadUrl(`${pid}/req-${rid}/${crypto.randomUUID()}.${ext}`);
+  if (error || !data) return fail("Couldn't start the upload. Please try again.", 500);
+  return json({ path: data.path, upload_token: data.token });
+}
+async function requestMediaSaved(rid: string, pid: string | null, b: Record<string, unknown>, who: string) {
+  const path = str(b.path, 300);
+  const prefix = `${pid}/req-${rid}/`;
+  if (!pid || !path.startsWith(prefix) || path.includes("..")) return fail("Bad file path.");
+  const name = path.slice(prefix.length);
+  const { data: found } = await db.storage.from("docs").list(prefix.slice(0, -1), { search: name, limit: 1 });
+  if (!found?.length) return fail("The file didn't finish uploading. Please try again.", 409);
+  const { error } = await db.from("documents").insert({
+    property_id: pid, request_id: rid, kind: "photo", storage_path: path,
+    filename: str(b.filename, 200) || name, mime: str(b.mime, 60) || null, size_bytes: Number(b.size) || null,
+  });
+  if (error) return fail("Couldn't save the file. Please try again.", 500);
+  await log(rid, who, "Photo or video added", str(b.filename, 120));
+  return json({ ok: true, media: await requestMedia(rid) });
+}
+async function requestQuestions(rid: string) {
+  const { data } = await db.from("request_questions").select("id, question, answer, answered_at, created_at").eq("request_id", rid).order("created_at");
+  return data ?? [];
+}
+
 // ---------- actions ----------
 async function intake(b: Record<string, unknown>) {
   if (str(b.website)) return json({ ok: true }); // honeypot: bots fill hidden field
@@ -115,7 +166,7 @@ async function intake(b: Record<string, unknown>) {
   const { data: r, error: rErr } = await db.from("requests").insert({
     customer_id: customerId, property_id: propertyId, work_types: workTypes, description,
     urgency: str(b.urgency, 80) || null, returning_customer: b.returning === true || b.returning === "true",
-    internal_notes: str(b.notes, 2000) || null, source: "app form",
+    internal_notes: str(b.notes, 2000) || null, source: "app form", answers: cleanAnswers(b.answers),
   }).select("id, number, track_token").single();
   if (rErr) return fail("Could not save your request. Please call us.", 500);
   await log(r.id, "customer", "Request submitted", `${name} · ${address}`);
@@ -149,8 +200,9 @@ async function subView(token: string) {
       number: r.number, work_types: r.work_types, description: r.description, urgency: r.urgency,
       customer_first_name: (r.customers?.name || "").split(" ")[0],
       address: p?.address, town: p?.town, access_notes: p?.access_notes, home_type: p?.home_type, year_built: p?.year_built,
-      appliances: p?.appliances ?? [], filter_size: p?.filter_size, parts: r.parts ?? [],
+      appliances: p?.appliances ?? [], filter_size: p?.filter_size, parts: r.parts ?? [], answers: r.answers ?? {},
     },
+    media: await requestMedia(r.id), questions: await requestQuestions(r.id),
     items: items ?? [],
   });
 }
@@ -491,7 +543,7 @@ async function tenantSubmit(token: string, b: Record<string, unknown>) {
   const access = str(b.access, 500);
   const { data: r, error } = await db.from("requests").insert({
     customer_id: p.customer_id, property_id: p.id, realtor_user_id: p.realtor_user_id,
-    work_types: ["Tenant report"], urgency, source: "tenant report", returning_customer: true,
+    work_types: ["Tenant report"], urgency, source: "tenant report", returning_customer: true, answers: cleanAnswers(b.answers),
     description: `${where ? where + ": " : ""}${description}`,
     internal_notes: `Reported by tenant ${name}, ${phone}${str(b.email, 200) ? ", " + str(b.email, 200) : ""}.${access ? " Access: " + access : ""} Confirm with the landlord before starting paid work.`,
   }).select("id, number, track_token").single();
@@ -524,7 +576,7 @@ async function subVisit(token: string, b: Record<string, unknown>) {
 const STAGES = ["received", "preparing", "estimate_ready", "approved", "scheduled", "complete", "paid"];
 async function getTracked(token: string) {
   if (!/^[a-f0-9]{30,64}$/.test(token)) return null;
-  const { data } = await db.from("requests").select("id, number, status, source, created_at, work_types, description, customers(name), properties(address, town)").eq("track_token", token).maybeSingle();
+  const { data } = await db.from("requests").select("id, number, status, source, created_at, work_types, description, answers, customers(name), properties(id, address, town)").eq("track_token", token).maybeSingle();
   return data;
 }
 
@@ -553,7 +605,8 @@ async function trackView(token: string) {
       // deno-lint-ignore no-explicit-any
       first_name: tenant ? null : String((r.customers as any)?.name || "").split(" ")[0], address: (r.properties as any)?.address, town: (r.properties as any)?.town,
     },
-    stage, stages: STAGES, visit,
+    stage, stages: STAGES, visit, can_add: OPEN_STAGES.includes(String(stage)),
+    answers: r.answers ?? {}, media: await requestMedia(r.id), questions: await requestQuestions(r.id),
     estimate: est && !tenant ? { number: est.number, status: est.status, token: est.token, total: tot(est.estimate_totals).total } : (est ? { number: est.number, status: est.status } : null),
     job: job ? { scheduled_start: job.scheduled_start, scheduled_end: job.scheduled_end, status: job.status, completed_at: job.completed_at } : null,
     done_photos,
@@ -576,13 +629,62 @@ async function trackPickVisit(token: string, b: Record<string, unknown>) {
   return json({ ok: true });
 }
 
+// ---------- sub asks the customer a question (answered on the customer's tracker) ----------
+async function subAsk(token: string, b: Record<string, unknown>) {
+  const a = await getAssignment(token);
+  if (!a || ["withdrawn", "declined"].includes(a.status)) return fail("This link is no longer active.", 404);
+  const q = str(b.question, 600);
+  if (q.length < 2) return fail("Type your question first.");
+  const { count } = await db.from("request_questions").select("id", { count: "exact", head: true }).eq("request_id", a.request_id).is("answer", null);
+  if ((count ?? 0) >= 5) return fail("There are already 5 unanswered questions on this job. Call the office.", 409);
+  await db.from("request_questions").insert({ request_id: a.request_id, assignment_id: a.id, asked_by: "sub", question: q });
+  await log(a.request_id, "sub", "Sub asked the customer a question", `${a.subcontractors?.name}: ${q.slice(0, 200)}`);
+  const s = await settings();
+  await emailOwner(`Question for the customer: request #${a.requests.number}`, `${a.subcontractors?.name} asked:\n${q}\n\nIt's on the customer's tracker. Nudge them or answer for them: ${appLink(s, `/request/${a.request_id}`)}`);
+  return json({ ok: true, questions: await requestQuestions(a.request_id) });
+}
+
+// ---------- customer adds info from the tracker ----------
+const OPEN_STAGES = ["received", "preparing", "visit", "estimate_ready", "approved", "scheduled"];
+async function trackMediaUrl(token: string, b: Record<string, unknown>) {
+  const r = await getTracked(token);
+  if (!r) return fail("We couldn't find that job.", 404);
+  return await requestMediaUrl(r.id, (r.properties as { id?: string } | null)?.id ?? null, b.mime);
+}
+async function trackMediaSaved(token: string, b: Record<string, unknown>) {
+  const r = await getTracked(token);
+  if (!r) return fail("We couldn't find that job.", 404);
+  return await requestMediaSaved(r.id, (r.properties as { id?: string } | null)?.id ?? null, b, r.source === "tenant report" ? "tenant" : "customer");
+}
+async function trackAnswers(token: string, b: Record<string, unknown>) {
+  const r = await getTracked(token);
+  if (!r) return fail("We couldn't find that job.", 404);
+  const merged = { ...((r.answers as Record<string, string>) ?? {}), ...cleanAnswers(b.answers) };
+  await db.from("requests").update({ answers: merged }).eq("id", r.id);
+  await log(r.id, "customer", "Customer answered job questions");
+  return json({ ok: true, answers: merged });
+}
+async function trackAnswerQuestion(token: string, b: Record<string, unknown>) {
+  const r = await getTracked(token);
+  if (!r) return fail("We couldn't find that job.", 404);
+  const ans = str(b.answer, 1500);
+  if (!ans) return fail("Type your answer first.");
+  const { data: q } = await db.from("request_questions").select("id, question").eq("id", str(b.id, 60)).eq("request_id", r.id).maybeSingle();
+  if (!q) return fail("Question not found.", 404);
+  await db.from("request_questions").update({ answer: ans, answered_by: "customer", answered_at: new Date().toISOString() }).eq("id", q.id);
+  await log(r.id, "customer", "Customer answered a question", `${q.question.slice(0, 80)} → ${ans.slice(0, 120)}`);
+  const s = await settings();
+  await emailOwner(`Customer answered: request #${r.number}`, `Q: ${q.question}\nA: ${ans}\n\n${appLink(s, `/request/${r.id}`)}`);
+  return json({ ok: true, questions: await requestQuestions(r.id) });
+}
+
 // ---------- sub's own dashboard (one permanent link per sub) ----------
 async function subHome(token: string) {
   if (!/^[a-f0-9]{30,64}$/.test(token)) return fail("This link isn't active. Please ask the office for a new one.", 404);
   const { data: sub } = await db.from("subcontractors").select("id, name, active").eq("portal_token", token).maybeSingle();
   if (!sub || sub.active === false) return fail("This link isn't active. Please ask the office for a new one.", 404);
   const { data: asg } = await db.from("assignments")
-    .select("token, status, visit_status, visit_date, visit_window, created_at, requests(number, status, work_types, urgency, properties(address, town))")
+    .select("id, token, status, visit_status, visit_date, visit_window, created_at, requests(number, status, work_types, urgency, properties(address, town))")
     .eq("sub_id", sub.id).not("status", "in", "(withdrawn,declined)").order("created_at", { ascending: false }).limit(60);
   const { data: jobs } = await db.from("jobs")
     .select("token, status, scheduled_start, scheduled_end, completed_at, sub_amount, payout_status, payout_paid_at, payout_method, requests(number, work_types, properties(address, town))")
@@ -596,6 +698,13 @@ async function subHome(token: string) {
     business: { name: s.business_name, phone: s.business_phone },
     sub: { name: sub.name },
     to_price: open.filter((a) => !a.visit_status || a.visit_status === "done").map((a) => ({ token: a.token, ...place(a.requests) })),
+    answered: await (async () => {
+      const ids = open.map((a) => (a as { id?: string }).id).filter(Boolean) as string[];
+      if (!ids.length) return [];
+      const { data } = await db.from("request_questions").select("assignment_id").in("assignment_id", ids).not("answer", "is", null);
+      const tok = new Set((data ?? []).map((x) => x.assignment_id));
+      return open.filter((a) => tok.has((a as { id?: string }).id)).map((a) => a.token);
+    })(),
     visits: (asg ?? []).filter((a) => ["requested", "customer_choosing", "confirmed"].includes(a.visit_status ?? "") && a.status !== "priced")
       .map((a) => ({ token: a.token, status: a.visit_status, date: a.visit_date, window: a.visit_window, ...place(a.requests) })),
     priced: (asg ?? []).filter((a) => a.status === "priced" && ["assigned", "priced"].includes((a.requests as { status?: string })?.status ?? "")).slice(0, 10).map((a) => ({ token: a.token, ...place(a.requests) })),
@@ -635,6 +744,11 @@ Deno.serve(async (req) => {
       case "job_photo_url": return await jobPhotoUrl(token, b);
       case "job_photo_saved": return await jobPhotoSaved(token, b);
       case "job_photo_delete": return await jobPhotoDelete(token, b);
+      case "sub_ask": return await subAsk(token, b);
+      case "track_media_url": return await trackMediaUrl(token, b);
+      case "track_media_saved": return await trackMediaSaved(token, b);
+      case "track_answers": return await trackAnswers(token, b);
+      case "track_answer_question": return await trackAnswerQuestion(token, b);
       default: return fail("Unknown action");
     }
   } catch (err) {
