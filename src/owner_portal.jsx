@@ -71,8 +71,30 @@ function Invites({ onChange }) {
 export function People() {
   const [rows, setRows] = useState(null);
   const [err, setErr] = useState('');
-  const load = () => q(sb.from('profiles').select('*').order('created_at', { ascending: false })).then(setRows).catch((e) => setErr(e.message));
+  const [owners, setOwners] = useState(null);
+  const [showRemoved, setShowRemoved] = useState(false);
+  const [msg, setMsg] = useState('');
+  const load = () => Promise.all([
+    q(sb.from('profiles').select('*').order('created_at', { ascending: false })),
+    q(sb.from('customers').select('id, name, phone, email, removed_at, created_at, properties(id), requests(id)').order('name')),
+  ]).then(([p, c]) => { setRows(p); setOwners(c); }).catch((e) => setErr(e.message));
   useEffect(() => { load(); }, []);
+  const removeAccount = async (p) => {
+    if (!window.confirm(`Remove ${p.full_name || p.email}'s sign-in? They won't be able to log in any more. Their homes, requests and history stay.`)) return;
+    setErr(''); setMsg('');
+    const { error } = await sb.rpc('remove_portal_account', { uid: p.user_id });
+    if (error) setErr(error.message); else { setMsg(`${p.full_name || p.email}'s sign-in was removed.`); load(); }
+  };
+  const removeOwner = async (c) => {
+    if (!window.confirm(`Delete ${c.name}? Their requests and homes are deleted too. (If they've had paid work, they're hidden instead so your records stay complete.)`)) return;
+    setErr(''); setMsg('');
+    const { data, error } = await sb.rpc('remove_homeowner', { cid: c.id });
+    if (error) return setErr(error.message);
+    setMsg(data === 'removed' ? `${c.name} has past paid work, so they're hidden instead of deleted. Their jobs and invoices stay. "Show deleted" brings them back.` : `${c.name} was deleted.`);
+    load();
+  };
+  const restoreOwner = async (c) => { const { error } = await sb.rpc('restore_homeowner', { cid: c.id }); if (error) setErr(error.message); else load(); };
+  const del = (p) => <button className="link small" style={{ color: '#b00020' }} onClick={() => removeAccount(p)}>Remove</button>;
   const setStatus = async (p, status) => {
     try {
       await q(sb.from('profiles').update({ status }).eq('user_id', p.user_id));
@@ -87,8 +109,9 @@ export function People() {
   const welcome = (p) => `Hi ${String(p.full_name || '').split(' ')[0] || 'there'}, your Running With Tools realtor account is approved. Sign in here: ${window.location.origin + window.location.pathname}#/portal`;
   return (
     <Page>
-      <h1>Realtors, landlords &amp; portal accounts</h1>
+      <h1>Homeowners, realtors &amp; landlords</h1>
       {err && <div className="err">{err}</div>}
+      {msg && <div className="ok">{msg}</div>}
       <Invites onChange={load} />
       {!rows ? <p>Loading…</p> : (<>
         <h2>Waiting for approval ({pending.length})</h2>
@@ -98,7 +121,7 @@ export function People() {
             <strong>{p.full_name || '(no name)'}</strong> · {p.brokerage || 'no brokerage given'}{p.license_no ? ` · License ${p.license_no}` : ''}
             <div className="small">{p.email}{p.phone ? <> · <a href={telHref(p.phone)}>{p.phone}</a></> : null} · signed up {fmtDate(p.created_at)}</div>
             <p className="small muted">Check the license on the SC LLR or NC Real Estate Commission lookup before approving.</p>
-            <div className="btns"><button className="btn sm" onClick={() => setStatus(p, 'active')}>Approve</button><button className="btn sm danger" onClick={() => setStatus(p, 'rejected')}>Reject</button></div>
+            <div className="btns"><button className="btn sm" onClick={() => setStatus(p, 'active')}>Approve</button><button className="btn sm danger" onClick={() => setStatus(p, 'rejected')}>Reject</button> {del(p)}</div>
           </div>))}
         <h2 style={{ marginTop: 24 }}>Realtors</h2>
         <table><thead><tr><th>Name</th><th>Brokerage</th><th className="hide-sm">Contact</th><th>Status</th><th /></tr></thead>
@@ -107,14 +130,24 @@ export function People() {
               <td><span className="badge">{p.status}</span></td>
               <td className="num">{p.status === 'active'
                 ? <><a className="btn sm alt" href={`sms:${String(p.phone || '').replace(/[^\d+]/g, '')}?&body=${encodeURIComponent(welcome(p))}`}>Text welcome</a> <button className="btn sm alt" onClick={() => setStatus(p, 'rejected')}>Turn off</button></>
-                : <button className="btn sm alt" onClick={() => setStatus(p, 'active')}>Turn on</button>}</td></tr>))}</tbody></table>
+                : <button className="btn sm alt" onClick={() => setStatus(p, 'active')}>Turn on</button>} {del(p)}</td></tr>))}</tbody></table>
         <h2 style={{ marginTop: 24 }}>Landlords &amp; property managers ({landlords.length})</h2>
-        {landlords.length ? <table><thead><tr><th>Name</th><th>Company</th><th className="hide-sm">Contact</th><th className="hide-sm">Joined</th></tr></thead>
-          <tbody>{landlords.map((p) => <tr key={p.user_id}><td>{p.full_name}</td><td>{p.brokerage}</td><td className="hide-sm small">{p.email}<br />{p.phone}</td><td className="hide-sm small">{fmtDate(p.created_at)}</td></tr>)}</tbody></table>
+        {landlords.length ? <table><thead><tr><th>Name</th><th>Company</th><th className="hide-sm">Contact</th><th className="hide-sm">Joined</th><th /></tr></thead>
+          <tbody>{landlords.map((p) => <tr key={p.user_id}><td>{p.full_name}</td><td>{p.brokerage}</td><td className="hide-sm small">{p.email}<br />{p.phone}</td><td className="hide-sm small">{fmtDate(p.created_at)}</td><td className="num">{del(p)}</td></tr>)}</tbody></table>
           : <p className="small muted">None yet. Landlords sign up at the portal and choose "Landlord / property manager" (no approval needed).</p>}
-        <h2 style={{ marginTop: 24 }}>Homeowner accounts ({customers.length})</h2>
-        <table><thead><tr><th>Name</th><th>Email</th><th className="hide-sm">Phone</th><th className="hide-sm">Joined</th></tr></thead>
-          <tbody>{customers.map((p) => <tr key={p.user_id}><td>{p.full_name}</td><td className="small">{p.email}</td><td className="hide-sm">{p.phone}</td><td className="hide-sm small">{fmtDate(p.created_at)}</td></tr>)}</tbody></table>
+        <h2 style={{ marginTop: 24 }}>Homeowner portal sign-ins ({customers.length})</h2>
+        {customers.length ? <table><thead><tr><th>Name</th><th>Email</th><th className="hide-sm">Phone</th><th className="hide-sm">Joined</th><th /></tr></thead>
+          <tbody>{customers.map((p) => <tr key={p.user_id}><td>{p.full_name}</td><td className="small">{p.email}</td><td className="hide-sm">{p.phone}</td><td className="hide-sm small">{fmtDate(p.created_at)}</td><td className="num">{del(p)}</td></tr>)}</tbody></table>
+          : <p className="small muted">No homeowner has made a portal sign-in yet.</p>}
+        <h2 style={{ marginTop: 24 }}>All homeowners ({(owners || []).filter((c) => !c.removed_at).length})</h2>
+        <p className="small muted" style={{ marginTop: 0 }}>Everyone who's asked for work, with or without a sign-in.</p>
+        {owners && (<table><thead><tr><th>Name</th><th className="hide-sm">Contact</th><th>Homes · requests</th><th /></tr></thead>
+          <tbody>{owners.filter((c) => showRemoved || !c.removed_at).map((c) => (
+            <tr key={c.id} style={{ opacity: c.removed_at ? 0.5 : 1 }}><td>{c.name}</td><td className="hide-sm small">{c.phone}{c.email ? <><br />{c.email}</> : null}</td>
+              <td className="small">{(c.properties || []).length} · {(c.requests || []).length}</td>
+              <td className="num">{c.removed_at ? <button className="link small" onClick={() => restoreOwner(c)}>Bring back</button>
+                : <button className="link small" style={{ color: '#b00020' }} onClick={() => removeOwner(c)}>Delete</button>}</td></tr>))}</tbody></table>)}
+        {owners && owners.some((c) => c.removed_at) && <p><button className="link" onClick={() => setShowRemoved((v) => !v)}>{showRemoved ? 'Hide deleted homeowners' : 'Show deleted homeowners'}</button></p>}
       </>)}
     </Page>
   );

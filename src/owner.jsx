@@ -22,7 +22,7 @@ function OwnerBar() {
         <a className={on('/new')} href="#/new">+ New</a>
         <a className={on('/inspections')} href="#/inspections">Inspections</a>
         <a className={on('/subs')} href="#/subs">Subs</a>
-        <a className={on('/people')} href="#/people">Realtors</a>
+        <a className={on('/people')} href="#/people">Clients</a>
         <a className={on('/settings')} href="#/settings">Settings</a>
         <button className="link" onClick={() => sb.auth.signOut()}>Sign out</button>
       </div>
@@ -36,7 +36,7 @@ function TabBar() {
   const on = (p) => (p === '/' ? h === '' || h === '#/' || h.startsWith('#/request') : h.startsWith('#' + p)) ? ' on' : '';
   return (<>
     {more && (<div className="tabmore" onClick={() => setMore(false)}>
-      <a href="#/people">Realtors &amp; landlords</a><a href="#/settings">Settings</a>
+      <a href="#/people">Clients (homeowners, realtors)</a><a href="#/settings">Settings</a>
       <a href={SITE_URL}>Website</a><button onClick={() => sb.auth.signOut()}>Sign out</button></div>)}
     <nav className="tabbar noprint">
       <a className={'tab' + on('/')} href="#/"><span className="ti">⌂</span>Today</a>
