@@ -173,3 +173,20 @@ label.btn input[hidden] { display: none; }
 .pricerow .pr2 label { margin: 0; font-size: .75rem; font-weight: 700; }
 .pricerow .pr2 input { margin-top: 2px; }
 .pricerow .prtot { font-weight: 800; padding: 10px 2px; min-width: 70px; text-align: right; }
+
+/* customer tracker */
+.statuscard { background: #000; color: #fff; padding: 16px; margin: 14px 0 10px; }
+.statuscard.off { background: #555; }
+.sclabel { font-size: .72rem; font-weight: 800; letter-spacing: .8px; text-transform: uppercase; color: #bbb; }
+.scnow { font-size: 1.25rem; font-weight: 800; line-height: 1.25; margin-top: 4px; }
+.scnext { font-size: .95rem; color: #ddd; margin-top: 6px; }
+.waiton { border: 2px solid #000; padding: 10px 12px; margin: 0 0 6px; }
+.waiton .sclabel { color: #b00020; margin-bottom: 4px; }
+.waiton.done { border-color: var(--line); color: #0a5a22; font-weight: 700; }
+.todoitem { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; padding: 12px 0; border: 0; border-top: 1px solid var(--line); background: none; font: inherit; font-weight: 700; text-align: left; color: #000; text-decoration: none; cursor: pointer; }
+.todoitem:first-of-type { border-top: 0; }
+.tq { border-top: 1px solid #ddd; padding: 10px 0; }
+.tqtag { background: var(--soft); padding: 1px 6px; color: #000; }
+.tqtext { font-weight: 700; margin: 2px 0 6px; }
+details.adddetails > summary { cursor: pointer; padding: 4px 0; }
+details.adddetails .card { border: 0; padding: 10px 0 0; margin: 0; }

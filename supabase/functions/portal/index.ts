@@ -699,7 +699,7 @@ async function subVisit(token: string, b: Record<string, unknown>) {
 const STAGES = ["received", "preparing", "estimate_ready", "approved", "scheduled", "complete", "paid"];
 async function getTracked(token: string) {
   if (!/^[a-f0-9]{30,64}$/.test(token)) return null;
-  const { data } = await db.from("requests").select("id, number, status, source, created_at, work_types, description, answers, customers(name), properties(id, address, town, zip, lat, lng, pin_lat, pin_lng, pin_note, geocoded_at)").eq("track_token", token).maybeSingle();
+  const { data } = await db.from("requests").select("id, number, status, source, created_at, work_types, description, answers, scope, customers(name), properties(id, address, town, zip, lat, lng, pin_lat, pin_lng, pin_note, geocoded_at)").eq("track_token", token).maybeSingle();
   return data;
 }
 
@@ -730,11 +730,27 @@ async function trackView(token: string) {
     },
     stage, stages: STAGES, visit, can_add: OPEN_STAGES.includes(String(stage)),
     location: await propertySpot(r.properties), home_base: HOME_BASE,
-    answers: r.answers ?? {}, media: await requestMedia(r.id), questions: await requestQuestions(r.id),
+    answers: r.answers ?? {}, media: await requestMedia(r.id), questions: trackQuestions(await requestQuestions(r.id), r.scope),
+    // What's included: titles and priority only, never prices
+    // deno-lint-ignore no-explicit-any
+    scope: (Array.isArray(r.scope) ? r.scope : []).slice(0, 80).map((x: any) => ({ id: str(x.id, 60), title: str(x.title, 300), priority: Number(x.priority) || null })).filter((x: { title: string }) => x.title),
     estimate: est && !tenant ? { number: est.number, status: est.status, token: est.token, total: tot(est.estimate_totals).total } : (est ? { number: est.number, status: est.status } : null),
     job: job ? { scheduled_start: job.scheduled_start, scheduled_end: job.scheduled_end, status: job.status, completed_at: job.completed_at } : null,
     done_photos,
     invoices: tenant ? [] : (invs ?? []).map((v) => ({ number: v.number, kind: v.kind, token: v.token, total: tot(v.invoice_totals).total, paid: tot(v.invoice_totals).paid, status: v.status })),
+  });
+}
+
+// Questions as the customer sees them: plain question text, which line it's about, who asked.
+// deno-lint-ignore no-explicit-any
+function trackQuestions(qs: any[], scope: unknown) {
+  const lines = Array.isArray(scope) ? scope : [];
+  return qs.map((q) => {
+    const m = String(q.question || "").match(/^About "([^"]*)": ([\s\S]*)$/);
+    // deno-lint-ignore no-explicit-any
+    const line = q.scope_ref ? lines.find((x: any) => x?.id === q.scope_ref) : null;
+    // deno-lint-ignore no-explicit-any
+    return { id: q.id, text: m ? m[2] : q.question, about: (line as any)?.title || (m ? m[1] : null), who: "Your technician", answer: q.answer, answered_at: q.answered_at, created_at: q.created_at };
   });
 }
 
@@ -819,7 +835,7 @@ async function trackAnswerQuestion(token: string, b: Record<string, unknown>) {
   await log(r.id, "customer", "Customer answered a question", `${q.question.slice(0, 80)} → ${ans.slice(0, 120)}`);
   const s = await settings();
   await emailOwner(`Customer answered: request #${r.number}`, `Q: ${q.question}\nA: ${ans}\n\n${appLink(s, `/request/${r.id}`)}`);
-  return json({ ok: true, questions: await requestQuestions(r.id) });
+  return json({ ok: true, questions: trackQuestions(await requestQuestions(r.id), r.scope) });
 }
 
 // ---------- sub's own dashboard (one permanent link per sub) ----------

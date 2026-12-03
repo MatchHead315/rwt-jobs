@@ -637,15 +637,51 @@ const TRACK_STEPS = [
 ];
 const STEP_INDEX = { received: 0, preparing: 1, visit: 1, estimate_ready: 2, approved: 3, scheduled: 4, in_progress: 4, complete: 5, paid: 6 };
 
+// Plain-English "where things stand" for the status card.
+function trackStatus(d) {
+  const r = d.request, v = d.visit, j = d.job;
+  const unpaid = (d.invoices || []).some((x) => Number(x.paid || 0) < Number(x.total || 0) && x.status !== 'paid');
+  switch (d.stage) {
+    case 'received': return { now: 'We got your request and we’re looking it over.', next: 'Next, we line up the right person to price it.' };
+    case 'preparing': return { now: 'We’re pricing your job.', next: r.tenant ? 'Next, the estimate goes to your landlord.' : 'Next, you’ll get an estimate to review and sign.' };
+    case 'visit':
+      if (v?.status === 'choose') return { now: 'We’d like to stop by for a quick look. Pick a time that works for you.', next: 'After the visit, you’ll get your estimate.' };
+      if (v?.status === 'confirmed') return { now: `Estimate visit: ${fmtVisit(v.date, v.window)}.`, next: 'After the visit, you’ll get your estimate.' };
+      return { now: 'We’re setting up a quick visit to see the job.', next: 'You’ll be asked to pick a time.' };
+    case 'estimate_ready': return r.tenant ? { now: 'Your landlord has the estimate to approve.', next: 'Once approved, we’ll schedule the work.' } : { now: 'Your estimate is ready to review and sign.', next: 'Once you sign, we’ll confirm a date.' };
+    case 'approved': return { now: 'Approved! We’re confirming your date.', next: 'You’ll get the scheduled date by email or text.' };
+    case 'scheduled': return { now: j?.scheduled_start ? `Scheduled for ${fmtDateTime(j.scheduled_start)}.` : 'Scheduled.', next: 'We’ll let you know if anything changes.' };
+    case 'in_progress': return { now: 'Work is underway.', next: 'You’ll see photos of the finished work here.' };
+    case 'complete': return { now: 'The work is done.', next: unpaid ? 'Your invoice is ready below.' : 'Thanks for choosing us!' };
+    case 'paid': return { now: 'All done and paid. Thank you!', next: '' };
+    case 'cancelled': return { now: 'This job was cancelled.', next: '' };
+    default: return { now: 'We’re working on it.', next: '' };
+  }
+}
+const goTo = (id) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
 export function TrackPage({ token }) {
   const [s, reload] = useLoad(() => portal('track_view', { token }), [token]);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  const [qs, setQs] = useState(null);
+  const [pinned, setPinned] = useState(false);
   if (s.loading && !s.data) return <Shell title="Job tracker">Loading…</Shell>;
   if (s.error) return <Shell title="Job tracker"><div className="err">{s.error}</div></Shell>;
   const d = s.data, r = d.request;
+  const questions = qs || d.questions || [];
   const cur = d.stage === 'cancelled' ? -1 : (STEP_INDEX[d.stage] ?? 0);
   const unpaid = (d.invoices || []).filter((v) => Number(v.paid || 0) < Number(v.total || 0) && v.status !== 'paid');
+  const needPin = d.can_add && (d.visit || d.job) && !d.location?.pinned && !pinned;
+  const openQ = questions.filter((x) => !x.answer).length;
+  const st = trackStatus(d);
+  const todo = [
+    openQ && { label: `Answer ${openQ === 1 ? 'a question' : openQ + ' questions'} from your technician`, go: () => goTo('t-questions') },
+    d.visit?.status === 'choose' && { label: 'Pick a time for the estimate visit', go: () => goTo('t-visit') },
+    needPin && { label: 'Confirm where we should go', go: () => goTo('t-pin') },
+    !r.tenant && d.estimate?.token && ['sent', 'viewed'].includes(d.estimate.status) && { label: 'Review & sign your estimate', href: `#/e/${d.estimate.token}` },
+    ...unpaid.map((v) => ({ label: `Pay ${v.kind === 'deposit' ? 'deposit' : 'invoice'} #${v.number} · ${fmt$(Number(v.total) - Number(v.paid || 0))}`, href: `#/i/${v.token}` })),
+  ].filter(Boolean);
   const pick = async (i) => {
     setErr(''); setBusy(true);
     try { await portal('track_pick_visit', { token, index: i }); reload(); } catch (x) { setErr(x.message); }
@@ -655,7 +691,7 @@ export function TrackPage({ token }) {
     if (key === 'received') return `${fmtDate(r.created_at)}`;
     if (key === 'preparing') {
       if (d.visit?.status === 'confirmed') return `Free estimate visit: ${fmtVisit(d.visit.date, d.visit.window)}`;
-      if (d.visit?.status === 'choose') return 'Pick a time for your free estimate visit below';
+      if (d.visit?.status === 'choose') return 'Pick a time for your free estimate visit';
       if (d.visit?.status === 'pending') return 'Setting up a quick visit to see the job';
       return 'We’re pricing your job';
     }
@@ -664,16 +700,40 @@ export function TrackPage({ token }) {
     if (key === 'complete' && d.job?.completed_at) return fmtDate(d.job.completed_at);
     return '';
   };
+  const types = r.work_types || [];
   return (
     <Shell title={`Job #${r.number} tracker`}>
-      <h1>{r.first_name ? `Hi ${r.first_name}, here's` : "Here's"} where your job stands</h1>
-      <div className="small muted">Job #{r.number} · {r.address}{r.town ? ', ' + r.town : ''}{(r.work_types || []).length ? ' · ' + r.work_types.join(', ') : ''}</div>
-      {d.stage === 'cancelled' && <div className="err">This job was cancelled. Questions? Call <a href={telHref(d.business.phone)}>{d.business.phone}</a>.</div>}
+      <h1>{r.first_name ? `Hi ${r.first_name}` : 'Your job'}</h1>
+      <div className="small muted">Job #{r.number} · {r.address}{r.town ? ', ' + r.town : ''}{types.length ? ' · ' + types.slice(0, 2).join(', ') + (types.length > 2 ? ` +${types.length - 2} more` : '') : ''}</div>
 
-      <TrackQuestions token={token} d={d} />
-      {d.can_add && (d.visit || d.job) && !d.location?.pinned && <TrackPin token={token} d={d} prominent />}
+      <div className={'statuscard' + (d.stage === 'cancelled' ? ' off' : '')}>
+        <div className="sclabel">Right now</div>
+        <div className="scnow">{st.now}</div>
+        {st.next && <div className="scnext">{st.next}</div>}
+      </div>
+
+      {d.stage !== 'cancelled' && (todo.length ? (
+        <div className="waiton">
+          <div className="sclabel">Waiting on you</div>
+          {todo.map((t, i) => t.href
+            ? <a key={i} className="todoitem" href={t.href}><span>{t.label}</span><span>→</span></a>
+            : <button key={i} className="todoitem" onClick={t.go}><span>{t.label}</span><span>↓</span></button>)}
+        </div>) : <div className="waiton done">✓ Nothing needed from you right now.</div>)}
+
+      <div className="track">
+        {TRACK_STEPS.map(([key, label], i) => {
+          const state = cur < 0 ? 'todo' : i < cur ? 'done' : i === cur ? 'now' : 'todo';
+          const sub = detail(key);
+          return (
+            <div key={key} className={'tstep ' + state}>
+              <div className="tdot">{state === 'done' ? '✓' : i + 1}</div>
+              <div><div className="tlabel">{key === 'preparing' && d.stage === 'visit' ? 'Estimate visit' : label}</div>{(state !== 'todo' || (key === 'preparing' && d.visit)) && sub ? <div className="small muted">{sub}</div> : null}</div>
+            </div>);
+        })}
+      </div>
+
       {d.visit?.status === 'choose' && (
-        <div className="card" style={{ borderColor: '#000', borderWidth: 2, marginTop: 14 }}>
+        <div id="t-visit" className="card" style={{ borderColor: '#000', borderWidth: 2, marginTop: 14 }}>
           <h2>Pick a time for your free estimate visit</h2>
           <p className="small">Someone will stop by to look at the job so we can price it accurately. Usually 15–30 minutes.</p>
           <div className="btns">{(d.visit.options || []).map((o, i) => <button key={i} className="btn" disabled={busy} onClick={() => pick(i)}>{fmtVisit(o.date, o.window)}</button>)}</div>
@@ -690,60 +750,88 @@ export function TrackPage({ token }) {
         <div key={v.number} className="card" style={{ borderColor: '#000', borderWidth: 2, marginTop: 14 }}>
           <div className="spread"><strong>{v.kind === 'deposit' ? 'Deposit' : 'Invoice'} #{v.number} · {fmt$(Number(v.total) - Number(v.paid || 0))} due</strong><a className="btn sm" href={`#/i/${v.token}`}>View &amp; pay</a></div>
         </div>))}
-
-      <div className="track">
-        {TRACK_STEPS.map(([key, label], i) => {
-          const state = cur < 0 ? 'todo' : i < cur ? 'done' : i === cur ? 'now' : 'todo';
-          const sub = detail(key);
-          return (
-            <div key={key} className={'tstep ' + state}>
-              <div className="tdot">{state === 'done' ? '✓' : i + 1}</div>
-              <div><div className="tlabel">{key === 'preparing' && d.stage === 'visit' ? 'Estimate visit' : label}</div>{(state !== 'todo' || (key === 'preparing' && d.visit)) && sub ? <div className="small muted">{sub}</div> : null}</div>
-            </div>);
-        })}
-      </div>
-      {d.can_add && !((d.visit || d.job) && !d.location?.pinned) && <TrackPin token={token} d={d} />}
-      {d.can_add && <TrackAddInfo token={token} d={d} />}
+      <TrackQuestions token={token} questions={questions} onChange={setQs} canAdd={d.can_add} />
+      {needPin && <div id="t-pin"><TrackPin token={token} d={d} prominent onSaved={() => setPinned(true)} /></div>}
       {(d.done_photos || []).length > 0 && (<div className="card"><h2>Your finished job</h2><div className="photogrid">{d.done_photos.map((u, i) => u && <div key={i} className="ph"><a href={u} target="_blank" rel="noreferrer"><img src={u} alt="Finished work" loading="lazy" /></a></div>)}</div></div>)}
       {d.stage === 'complete' && !unpaid.length && <div className="ok">All done — thanks for choosing {d.business.name}!</div>}
+      <WhatsIncluded scope={d.scope || []} />
+      {d.can_add && (
+        <details className="card adddetails" open={!(d.scope || []).length && !(d.media || []).length}>
+          <summary><strong>Add details</strong> <span className="small muted">photos{!needPin ? ', exact spot' : ''}{!(d.scope || []).length ? ', quick questions' : ''}</span></summary>
+          {!needPin && <TrackPin token={token} d={d} />}
+          <TrackAddInfo token={token} d={d} showQuestions={!(d.scope || []).length} />
+        </details>)}
       <p className="small muted" style={{ marginTop: 20 }}>Questions? Call or text <a href={telHref(d.business.phone)}>{d.business.phone}</a> and mention job #{r.number}.</p>
     </Shell>
   );
 }
 
-function TrackQuestions({ token, d }) {
-  const [qs, setQs] = useState(d.questions || []);
+// The work we're doing, by title only (no prices), grouped by priority.
+function WhatsIncluded({ scope }) {
+  if (!scope.length) return null;
+  const groups = [
+    ['Safety first', scope.filter((l) => l.priority === 1)],
+    ['Repairs', scope.filter((l) => l.priority === 2 || l.priority === 3)],
+    ['Also included', scope.filter((l) => !l.priority || l.priority >= 4)],
+  ].filter(([, g]) => g.length);
+  return (
+    <div className="card">
+      <h2>What’s included ({scope.length})</h2>
+      {groups.map(([name, g]) => (
+        <div key={name} style={{ marginTop: 8 }}>
+          {groups.length > 1 && <div className="sclabel" style={{ color: '#000' }}>{name}</div>}
+          <ul style={{ margin: '4px 0', paddingLeft: 20 }}>{g.map((l) => <li key={l.id}>{l.title}</li>)}</ul>
+        </div>))}
+      <p className="small muted" style={{ margin: 0 }}>Your estimate shows the price for each item.</p>
+    </div>);
+}
+
+function TrackQuestions({ token, questions, onChange, canAdd }) {
   const [draft, setDraft] = useState({});
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState('');
-  useEffect(() => setQs(d.questions || []), [d.questions]);
-  if (!qs.length) return null;
-  const open = qs.filter((x) => !x.answer);
-  const send = async (id) => {
+  if (!questions.length) return null;
+  const open = questions.filter((x) => !x.answer);
+  const send = async (id, text) => {
     setErr(''); setBusy(id);
-    try { const r = await portal('track_answer_question', { token, id, answer: draft[id] || '' }); setQs(r.questions); }
+    try { const r = await portal('track_answer_question', { token, id, answer: text }); onChange(r.questions); setDraft((x) => ({ ...x, [id]: '' })); }
     catch (x) { setErr(x.message); }
     setBusy('');
   };
+  const photo = async (id, files) => {
+    if (!files?.length) return;
+    setErr(''); setBusy(id);
+    try {
+      await uploadRequestMedia(token, files, () => {});
+      const n = files.length;
+      const typed = (draft[id] || '').trim();
+      const r = await portal('track_answer_question', { token, id, answer: `📷 Sent ${n} photo${n > 1 ? 's' : ''}${typed ? ' — ' + typed : ''}` });
+      onChange(r.questions); setDraft((x) => ({ ...x, [id]: '' }));
+    } catch (x) { setErr(x.message); }
+    setBusy('');
+  };
   return (
-    <div className="card" style={open.length ? { borderColor: '#000', borderWidth: 2, marginTop: 14 } : { marginTop: 14 }}>
-      <h2>{open.length ? `We have ${open.length === 1 ? 'a question' : open.length + ' questions'} about your job` : 'Questions about your job'}</h2>
-      {open.length > 0 && <p className="small" style={{ marginTop: 0 }}>Answering helps us price it right the first time.</p>}
-      {qs.map((x) => (
-        <div key={x.id} style={{ borderTop: '1px solid #ddd', padding: '8px 0' }}>
-          <div><strong>{x.question}</strong></div>
-          {x.answer ? <div className="small">Your answer: {x.answer}</div> : (<>
-            <textarea value={draft[x.id] || ''} onChange={(e) => setDraft({ ...draft, [x.id]: e.target.value })} placeholder="Type your answer" />
-            <div className="btns"><button className="btn sm" disabled={busy === x.id || !(draft[x.id] || '').trim()} onClick={() => send(x.id)}>{busy === x.id ? 'Sending…' : 'Send answer'}</button></div>
+    <div id="t-questions" className="card" style={open.length ? { borderColor: '#000', borderWidth: 2, marginTop: 14 } : { marginTop: 14 }}>
+      <h2>{open.length ? `${open.length === 1 ? 'A question' : open.length + ' questions'} from your technician` : 'Questions about your job'}</h2>
+      {open.length > 0 && <p className="small" style={{ marginTop: 0 }}>A quick answer helps us price it right the first time.</p>}
+      {questions.map((x) => (
+        <div key={x.id} className="tq">
+          <div className="small muted">{x.who || 'Your technician'}{x.about ? <> · <span className="tqtag">{x.about}</span></> : null}</div>
+          <div className="tqtext">{x.text || x.question}</div>
+          {x.answer ? <div className="small ok" style={{ margin: '4px 0 0', padding: 6 }}>Your answer: {x.answer}</div> : (<>
+            <textarea rows={2} value={draft[x.id] || ''} onChange={(e) => setDraft({ ...draft, [x.id]: e.target.value })} placeholder="Type your answer" style={{ minHeight: 60 }} />
+            <div className="btns" style={{ marginTop: 6 }}>
+              <button className="btn sm" disabled={busy === x.id || !(draft[x.id] || '').trim()} onClick={() => send(x.id, draft[x.id])}>{busy === x.id ? 'Sending…' : 'Send answer'}</button>
+              {canAdd && <label className="btn sm alt" style={{ margin: 0 }}>📷 Answer with a photo<input type="file" accept="image/*,video/*" multiple hidden disabled={busy === x.id} onChange={(e) => { photo(x.id, [...e.target.files]); e.target.value = ''; }} /></label>}
+            </div>
           </>)}
         </div>))}
-      {open.length > 0 && <p className="small muted">Need to show us? Add a photo below.</p>}
       {err && <div className="err">{err}</div>}
     </div>);
 }
 
 // "Confirm your spot" — like a ride-share pickup pin. Goes to the office and the sub.
-function TrackPin({ token, d, prominent }) {
+function TrackPin({ token, d, prominent, onSaved }) {
   const [loc, setLoc] = useState(d.location);
   const [editing, setEditing] = useState(false);
   const [center, setCenter] = useState(null);
@@ -752,7 +840,7 @@ function TrackPin({ token, d, prominent }) {
   const [busy, setBusy] = useState(false);
   const save = async () => {
     setErr(''); setBusy(true);
-    try { const r = await portal('track_set_pin', { token, lat: center.lat, lng: center.lng, note }); setLoc(r.location); setEditing(false); }
+    try { const r = await portal('track_set_pin', { token, lat: center.lat, lng: center.lng, note }); setLoc(r.location); setEditing(false); onSaved?.(); }
     catch (x) { setErr(x.message); }
     setBusy(false);
   };
@@ -779,7 +867,7 @@ function TrackPin({ token, d, prominent }) {
     </div>);
 }
 
-function TrackAddInfo({ token, d }) {
+function TrackAddInfo({ token, d, showQuestions = true }) {
   const [media, setMedia] = useState(d.media || []);
   const [answers, setAnswers] = useState(d.answers || {});
   const [msg, setMsg] = useState({ ok: '', err: '', step: '' });
@@ -804,12 +892,12 @@ function TrackAddInfo({ token, d }) {
       <label className="btn alt" style={{ marginTop: 8 }}>+ Add photos or a video<input type="file" accept="image/*,video/*" multiple hidden disabled={!!msg.step} onChange={(e) => { pick(e.target.files); e.target.value = ''; }} /></label>
       {msg.step && <p className="small"><strong>{msg.step}</strong></p>}
     </div>
-    <div className="card">
+    {showQuestions && <div className="card">
       <h2>Help us price it</h2>
       <p className="small muted" style={{ marginTop: 0 }}>Optional quick questions about the job.</p>
       <QuestionBlock sets={sets} answers={answers} onChange={setAnswers} />
       <div className="btns"><button className="btn sm" disabled={saving} onClick={save}>{saving ? 'Saving…' : 'Save answers'}</button></div>
-    </div>
+    </div>}
     {msg.err && <div className="err">{msg.err}</div>}
     {msg.ok && <div className="ok">{msg.ok}</div>}
   </>);
