@@ -3,7 +3,7 @@
 // owner costs or markup.
 import React, { useEffect, useMemo, useState } from 'react';
 import { sb, appBase, fmt$, fmtDate, fmtDateTime, CUSTOMER_STAGE, telHref } from './lib.js';
-import { AddressInput, AddressBlock } from './address.jsx';
+import { AddressBlock, NameFields } from './address.jsx';
 
 const BIZ_PHONE = '(314) 941-4573';
 const SITE = 'https://runningwithtoolshandyman.com';
@@ -130,8 +130,8 @@ function Onboard({ session, onDone }) {
           {[['customer', 'Homeowner'], ['landlord', 'Landlord / property manager'], ['realtor', 'Realtor']].map(([k, l]) => (
             <span key={k} className={'chip' + (f.role === k ? ' on' : '')} onClick={() => setF((x) => ({ ...x, role: k }))}>{l}</span>))}
         </div>
-        <div className="row"><div><label>Full name</label><input required value={f.name} onChange={set('name')} /></div>
-          <div><label>Mobile phone</label><input required type="tel" value={f.phone} onChange={set('phone')} /></div></div>
+        <NameFields required value={f.name} onChange={(v) => setF((x) => ({ ...x, name: v }))} />
+        <label>Mobile phone</label><input required type="tel" value={f.phone} onChange={set('phone')} />
         {f.role === 'landlord' && (<><label>Company (optional)</label><input value={f.brokerage} onChange={set('brokerage')} placeholder="e.g. Lakeside Rentals LLC" /></>)}
         {f.role === 'landlord' && <p className="small muted">Add each rental, then send its tenant link so tenants can report problems straight to us. Estimates come to you to approve.</p>}
         {f.role === 'realtor' && (<div className="row">
@@ -268,9 +268,9 @@ function CustomerAdd({ landlord }) {
       {landlord && (<><label>Nickname (optional)</label><input value={f.nickname} onChange={(e) => setF({ ...f, nickname: e.target.value })} placeholder="e.g. Oak St duplex – Unit B" /></>)}
       <label>Street address</label>
       <AddressBlock required value={f} onChange={(p) => setF((x) => ({ ...x, ...p }))} onPicked={(a) => setF((x) => ({ ...x, state: a.state || '' }))} label="" />
-      {landlord && (<div className="row">
-        <div><label>Current tenant (optional)</label><input value={f.tenant_name} onChange={(e) => setF({ ...f, tenant_name: e.target.value })} /></div>
-        <div><label>Tenant phone (optional)</label><input type="tel" value={f.tenant_phone} onChange={(e) => setF({ ...f, tenant_phone: e.target.value })} /></div></div>)}
+      {landlord && (<>
+        <NameFields who="Tenant " value={f.tenant_name} onChange={(v) => setF((x) => ({ ...x, tenant_name: v }))} />
+        <label>Tenant phone (optional)</label><input type="tel" value={f.tenant_phone} onChange={(e) => setF({ ...f, tenant_phone: e.target.value })} /></>)}
       {err && <div className="err">{err}</div>}
       <div className="btns"><button className="btn">{landlord ? 'Add property' : 'Add home'}</button><a className="btn alt" href="#/portal">Cancel</a></div>
     </form>
@@ -293,8 +293,8 @@ function RealtorAdd() {
       <label>Property address</label>
       <AddressBlock required value={f} onChange={(p) => setF((x) => ({ ...x, ...p }))} onPicked={(a) => setF((x) => ({ ...x, state: a.state || '' }))} label="" />
       <h2 style={{ marginTop: 20 }}>Your client</h2>
-      <div className="row"><div><label>Client name</label><input required value={f.name} onChange={set('name')} /></div>
-        <div><label>I represent the</label><select value={f.side} onChange={set('side')}><option value="buyer">Buyer</option><option value="seller">Seller</option></select></div></div>
+      <NameFields required who="Client " value={f.name} onChange={(v) => setF((x) => ({ ...x, name: v }))} />
+      <div className="row"><div><label>I represent the</label><select value={f.side} onChange={set('side')}><option value="buyer">Buyer</option><option value="seller">Seller</option></select></div></div>
       <div className="row"><div><label>Client email</label><input type="email" value={f.email} onChange={set('email')} /></div><div><label>Client phone</label><input type="tel" value={f.phone} onChange={set('phone')} /></div></div>
       <p className="small muted">Your client signs the estimate. With their email on file, they can also sign in to see the work on their home.</p>
       <div className="row"><div><label>Closing date</label><input type="date" value={f.closing} onChange={set('closing')} /></div><div><label>Repair deadline</label><input type="date" value={f.deadline} onChange={set('deadline')} /></div></div>
@@ -326,7 +326,8 @@ function ProfilePage({ profile, onSaved }) {
       <h1>Profile</h1>
       <form className="card" onSubmit={save}>
         <div className="small muted">Email: {profile.email} · {profile.role === 'realtor' ? 'Realtor' : profile.role === 'landlord' ? 'Landlord / property manager' : 'Homeowner'}</div>
-        <div className="row"><div><label>Full name</label><input value={f.name} onChange={set('name')} /></div><div><label>Mobile phone</label><input value={f.phone} onChange={set('phone')} /></div></div>
+        <NameFields value={f.name} onChange={(v) => setF((x) => ({ ...x, name: v }))} />
+        <label>Mobile phone</label><input value={f.phone} onChange={set('phone')} />
         {profile.role === 'landlord' && <><label>Company</label><input value={f.brokerage} onChange={set('brokerage')} /></>}
         {profile.role === 'realtor' && <div className="row"><div><label>Brokerage</label><input value={f.brokerage} onChange={set('brokerage')} /></div><div><label>License #</label><input value={f.license} onChange={set('license')} /></div></div>}
         <div className="btns"><button className="btn sm">Save</button></div>
@@ -595,8 +596,8 @@ function TenantTab({ pid, p, reload }) {
       <form className="card" onSubmit={async (e) => { e.preventDefault(); try { await rpc('update_home_profile', { pid, d: f }); setMsg('Saved.'); reload(); } catch (x) { setMsg(x.message); } }}>
         <h2>Property &amp; tenant</h2>
         <label>Nickname</label><input value={f.nickname} onChange={(e) => setF({ ...f, nickname: e.target.value })} placeholder="e.g. Oak St duplex – Unit B" />
-        <div className="row"><div><label>Tenant name</label><input value={f.tenant_name} onChange={(e) => setF({ ...f, tenant_name: e.target.value })} /></div>
-          <div><label>Tenant phone</label><input type="tel" value={f.tenant_phone} onChange={(e) => setF({ ...f, tenant_phone: e.target.value })} /></div></div>
+        <NameFields who="Tenant " value={f.tenant_name} onChange={(v) => setF((x) => ({ ...x, tenant_name: v }))} />
+        <label>Tenant phone</label><input type="tel" value={f.tenant_phone} onChange={(e) => setF({ ...f, tenant_phone: e.target.value })} />
         <div className="btns"><button className="btn sm">Save</button></div>
       </form>
       {msg && <div className="ok">{msg}</div>}

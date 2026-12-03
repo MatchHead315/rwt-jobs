@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   sb, link, appBase, fmt$, fmtDate, fmtDateTime, telHref, smsHref, mailHref, mapHref, round2, lineTotal, totalsFor, STATUS_LABEL, CUSTOMER_STAGE, fmtVisit,
 } from './lib.js';
-import { AddressBlock } from './address.jsx';
+import { AddressBlock, NameFields, joinAddress, splitAddress } from './address.jsx';
 import { suggestParts, partsSearchUrl } from './parts.js';
 import { questionsFor, QuestionBlock, AnswerList } from './questions.jsx';
 import { MediaGrid } from './public.jsx';
@@ -347,7 +347,7 @@ export function NewRequest() {
       const digits = f.phone.replace(/\D/g, '').slice(-10);
       const existing = digits ? (await q(sb.from('customers').select('id, phone'))).find((c) => (c.phone || '').replace(/\D/g, '').slice(-10) === digits) : null;
       const cust = existing || await q(sb.from('customers').insert({ name: f.name, phone: f.phone, email: f.email || null }).select('id').single());
-      const prop = await q(sb.from('properties').insert({ customer_id: cust.id, address: f.address, town: f.town || null, zip: f.zip || null, lat: f.lat, lng: f.lng, place_id: f.place_id }).select('id').single());
+      const prop = await q(sb.from('properties').insert({ customer_id: cust.id, address: f.address, town: f.town || null, state: f.state || null, zip: f.zip || null, lat: f.lat, lng: f.lng, place_id: f.place_id }).select('id').single());
       const r = await q(sb.from('requests').insert({
         customer_id: cust.id, property_id: prop.id, description: f.description, urgency: f.urgency, source: f.source,
         work_types: f.work_types.split(',').map((s) => s.trim()).filter(Boolean),
@@ -360,10 +360,10 @@ export function NewRequest() {
     <Page>
       <h1>New request</h1>
       <form onSubmit={save} className="card">
-        <div className="row"><div><label>Homeowner name</label><input required value={f.name} onChange={set('name')} /></div>
-          <div><label>Phone</label><input required value={f.phone} onChange={set('phone')} /></div>
+        <NameFields required who="Homeowner " value={f.name} onChange={(v) => setF((x) => ({ ...x, name: v }))} />
+        <div className="row"><div><label>Phone</label><input required value={f.phone} onChange={set('phone')} /></div>
           <div><label>Email</label><input type="email" value={f.email} onChange={set('email')} /></div></div>
-        <AddressBlock required label="Address" value={f}
+        <AddressBlock required label="Street address" value={f}
           onChange={(p) => setF((x) => ({ ...x, ...p, ...(p.address !== undefined && p.town === undefined ? { place_id: null, lat: null, lng: null } : {}) }))}
           onPicked={(a) => setF((x) => ({ ...x, lat: a.lat ?? null, lng: a.lng ?? null, place_id: a.place_id || null }))} />
         <label>Type of work (comma separated)</label><input value={f.work_types} onChange={set('work_types')} placeholder="Plumbing, Carpentry" />
@@ -424,7 +424,7 @@ export function RequestDetail({ id }) {
         <div className="grid2">
           <div><label>Phone</label><a href={telHref(c.phone)}>{c.phone}</a> {c.phone && <a className="small" href={smsHref(c.phone, `Hi ${first(c.name)}, this is ${settings.business_name}. `)}>(text)</a>} {c.ok_to_text ? <span className="small muted">· OK to text</span> : null}</div>
           <div><label>Email</label>{c.email ? <a href={`mailto:${c.email}`}>{c.email}</a> : '—'}</div>
-          <div><label>Address</label><a href={mapHref(`${p.address}, ${p.town || ''}`)} target="_blank" rel="noreferrer">{p.address}{p.town ? ', ' + p.town : ''}</a> <span className="small muted">{p.zip || ''} {p.own_rent || ''}{p.place_id || p.records?.status === 'found' ? ' · ✓ verified' : ''}</span></div>
+          <div><label>Address</label><a href={mapHref(`${p.address}, ${p.town || ''}`)} target="_blank" rel="noreferrer">{p.address}{p.town ? ', ' + p.town : ''}{p.state ? ', ' + p.state : ''}</a> <span className="small muted">{p.zip || ''} {p.own_rent || ''}{p.place_id || p.records?.status === 'found' ? ' · ✓ verified' : ''}</span></div>
           <div><label>Prefers</label>{c.contact_method || '—'}</div>
           <div><label>Type of work</label>{(req.work_types || []).join(', ') || '—'}</div>
           <div><label>Urgency</label>{/emergency/i.test(req.urgency || '') ? <span className="badge urgent">{req.urgency}</span> : req.urgency || '—'}</div>
@@ -1314,7 +1314,7 @@ export function Subs() {
   const save = async (e) => {
     e.preventDefault(); setErr('');
     const row = { ...f, insurance_expires: f.insurance_expires || null, cost_per_mile: Number(f.cost_per_mile ?? 0.7) || 0 };
-    delete row.created_at;
+    delete row.created_at; delete row._addr;
     const before = (list || []).find((x) => x.id === f.id);
     if (!before || (before.home_address || '') !== (f.home_address || '')) { row.home_lat = null; row.home_lng = null; }
     try {
@@ -1330,11 +1330,12 @@ export function Subs() {
       {err && <div className="err">{err}</div>}
       {f && (
         <form className="card" onSubmit={save}>
-          <div className="row"><div><label>Name</label><input required value={f.name} onChange={set('name')} /></div><div><label>Company</label><input value={f.company || ''} onChange={set('company')} /></div></div>
+          <NameFields required value={f.name} onChange={(v) => setF((x) => ({ ...x, name: v }))} />
+          <label>Company</label><input value={f.company || ''} onChange={set('company')} />
           <div className="row"><div><label>Mobile</label><input value={f.phone || ''} onChange={set('phone')} /></div><div><label>Email</label><input type="email" value={f.email || ''} onChange={set('email')} /></div></div>
           <label>Trades</label><input value={f.trades || ''} onChange={set('trades')} placeholder="Plumbing, drywall" />
-          <div className="row"><div style={{ flex: '3 1 240px' }}><label>Starts from (home or shop address)</label><input value={f.home_address || ''} onChange={set('home_address')} placeholder="123 Main St, Gastonia, NC 28052" /></div>
-            <div style={{ flex: '1 1 110px' }}><label>Cost per mile</label><input type="number" step="0.01" min="0" max="5" value={f.cost_per_mile ?? 0.7} onChange={set('cost_per_mile')} /></div></div>
+          <AddressBlock label="Starts from (home or shop): street" value={f._addr || splitAddress(f.home_address)} onChange={(p) => setF((x) => { const a = { ...(x._addr || splitAddress(x.home_address)), ...p }; return { ...x, _addr: a, home_address: joinAddress(a) }; })} />
+          <div className="row"><div style={{ flex: '0 1 160px' }}><label>Cost per mile</label><input type="number" step="0.01" min="0" max="5" value={f.cost_per_mile ?? 0.7} onChange={set('cost_per_mile')} /></div></div>
           <p className="small muted" style={{ margin: 0 }}>Used for drive time and fuel cost on the sub's job links. The sub can also set it themselves. Never shown to homeowners.</p>
           <div className="row"><div><label>SC registration / license #</label><input value={f.sc_registration || ''} onChange={set('sc_registration')} /></div><div><label>Insurance expires</label><input type="date" value={f.insurance_expires || ''} onChange={set('insurance_expires')} /></div></div>
           <label>Notes</label><textarea value={f.notes || ''} onChange={set('notes')} />

@@ -1,7 +1,7 @@
 import { suggestParts, homeEquipment, partsSearchUrl } from './parts.js';
 import React, { useEffect, useRef, useState } from 'react';
 import { sb, portal, fmt$, fmtDate, fmtDateTime, telHref, mapHref, round2, CUSTOMER_STAGE, fmtVisit, isPreview, endPreview } from './lib.js';
-import { AddressInput } from './address.jsx';
+import { AddressBlock, NameFields, joinAddress, splitAddress } from './address.jsx';
 import { questionsFor, QuestionBlock, AnswerList } from './questions.jsx';
 import { PinPicker, SpotMap, navUrl } from './map.jsx';
 
@@ -78,7 +78,6 @@ function MediaPicker({ files, setFiles }) {
 
 // ================= Quote request form =================
 const WORK = ['Carpentry', 'Painting', 'Drywall', 'Plumbing', 'Electrical', 'Doors / windows', 'Outdoor / deck / fence', 'General repairs / to-do list', 'Other'];
-const TOWNS = ['Lake Wylie', 'Clover', 'York', 'Belmont', 'Cramerton', 'Other nearby area'];
 const URGENCY = ['Emergency (active leak, no power, safety issue)', 'Within a week', 'Within a month', 'Flexible'];
 
 function Radio({ name, options, value, onChange }) {
@@ -90,19 +89,12 @@ function Radio({ name, options, value, onChange }) {
 }
 
 const QUOTE_DRAFT = 'rwt_quote_draft';
-const blankQuote = { work_types: [], description: '', urgency: '', address: '', town: '', zip: '', lat: null, lng: null, place_id: '', verified: false, own_rent: '', name: '', phone: '', email: '', contact_method: '', notes: '', website: '' };
+const blankQuote = { work_types: [], description: '', urgency: '', address: '', town: '', state: '', zip: '', lat: null, lng: null, place_id: '', verified: false, own_rent: '', name: '', phone: '', email: '', contact_method: '', notes: '', website: '' };
 export function QuoteForm() {
   // Picks up where they left off if they leave the page (no files, nothing sensitive)
-  const [f, setF] = useState(() => { try { return { ...blankQuote, ...JSON.parse(localStorage.getItem(QUOTE_DRAFT) || '{}'), website: '' }; } catch { return blankQuote; } });
+  const [f, setF] = useState(() => { try { const d = { ...blankQuote, ...JSON.parse(localStorage.getItem(QUOTE_DRAFT) || '{}'), website: '' }; if (d.town === 'Other nearby area') d.town = ''; return d; } catch { return blankQuote; } });
   useEffect(() => { try { localStorage.setItem(QUOTE_DRAFT, JSON.stringify({ ...f, website: '' })); } catch { /* ignore */ } }, [f]);
-  const onPick = (a) => setF((x) => {
-    const known = TOWNS.find((t) => t.toLowerCase() === (a.town || '').toLowerCase());
-    return {
-      ...x, address: a.street, zip: a.zip || '', lat: a.lat ?? null, lng: a.lng ?? null, place_id: a.place_id || '', verified: !!a.verified,
-      town: known || (a.town ? 'Other nearby area' : x.town),
-      notes: known || !a.town || x.notes.includes(a.town) ? x.notes : (x.notes ? x.notes + '\n' : '') + `Town: ${a.town}${a.state ? ', ' + a.state : ''}`,
-    };
-  });
+  const onPicked = (a) => setF((x) => ({ ...x, lat: a.lat ?? null, lng: a.lng ?? null, place_id: a.place_id || '', verified: !!a.verified }));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [done, setDone] = useState(null);
@@ -117,7 +109,7 @@ export function QuoteForm() {
     setErr('');
     if (!f.work_types.length) return setErr('Please pick at least one type of work.');
     if (!f.urgency) return setErr('Please tell us how soon you need it.');
-    if (!f.town) return setErr('Please pick your town.');
+    if (!f.town || !f.state || !f.zip) return setErr('Please add your city, state and ZIP.');
     if (!f.contact_method) return setErr('Please pick the best way to reach you.');
     setBusy(true);
     try {
@@ -172,18 +164,14 @@ export function QuoteForm() {
         </div>
         <div className="card">
           <h2>Where</h2>
-          <label>Street address</label>
-          <AddressInput required value={f.address} onText={(t) => setF((x) => ({ ...x, address: t, place_id: '', lat: null, lng: null, verified: false }))} onPick={onPick} />
-          {f.verified && f.town && <div className="small" style={{ color: '#0a5a22' }}>✓ Found{f.town !== 'Other nearby area' ? ` in ${f.town}` : ''}{f.zip ? ` · ZIP ${f.zip}` : ''} <button type="button" className="link small" onClick={() => set('verified')(false)}>change town</button></div>}
-          {!(f.verified && f.town) && (<><label>Town</label>
-            <select required value={f.town} onChange={(e) => set('town')(e.target.value)}><option value="">Choose…</option>{TOWNS.map((t) => <option key={t}>{t}</option>)}</select></>)}
+          <AddressBlock required value={f} onPicked={onPicked}
+            onChange={(p) => setF((x) => ({ ...x, ...p, ...(p.address !== undefined ? { place_id: '', lat: null, lng: null, verified: false } : {}) }))} />
           <label>Do you own or rent?</label>
           <Radio name="own" options={['Own', 'Rent', 'Property manager / landlord']} value={f.own_rent} onChange={set('own_rent')} />
         </div>
         <div className="card">
           <h2>How to reach you</h2>
-          <label>Name</label>
-          <input required value={f.name} onChange={(e) => set('name')(e.target.value)} autoComplete="name" />
+          <NameFields required value={f.name} onChange={set('name')} />
           <label>Mobile phone</label>
           <input required type="tel" value={f.phone} onChange={(e) => set('phone')(e.target.value)} autoComplete="tel" />
           <label>Email <span className="muted small">(optional — your estimate and job updates come here)</span></label>
@@ -192,7 +180,7 @@ export function QuoteForm() {
           <Radio name="cm" options={['Call', 'Text', 'Either']} value={f.contact_method} onChange={set('contact_method')} />
           {f.contact_method && f.contact_method !== 'Call' && <p className="small muted" style={{ margin: 0 }}>We'll text you about this request. Reply STOP any time.</p>}
           <label>Anything else we should know? (optional)</label>
-          <textarea value={f.notes} onChange={(e) => set('notes')(e.target.value)} placeholder="Best times to reach you, gate or parking info, pets, landlord contact if renting, other town…" />
+          <textarea value={f.notes} onChange={(e) => set('notes')(e.target.value)} placeholder="Best times to reach you, gate or parking info, pets, landlord contact if renting…" />
           <p className="small muted">Please don't include alarm codes, lockbox codes or payment details. We'll get anything like that by phone.</p>
         </div>
         {err && <div className="err">{err}</div>}
@@ -378,14 +366,14 @@ const isHours = (u) => /^\s*(h|hr|hrs|hour|hours)\s*$/i.test(u || '');
 // Where the job is, how far it is from the sub, and their starting address.
 function SubTrip({ token, d, reload }) {
   const [edit, setEdit] = useState(!d.home?.found);
-  const [addr, setAddr] = useState(d.home?.address || '');
+  const [addr, setAddr] = useState(() => splitAddress(d.home?.address));
   const [cpm, setCpm] = useState(String(d.home?.cost_per_mile ?? 0.7));
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const loc = d.location, t = d.travel;
   const save = async () => {
     setErr(''); setBusy(true);
-    try { await portal('sub_set_home', { token, address: addr, cost_per_mile: cpm }); setEdit(false); reload(); }
+    try { await portal('sub_set_home', { token, address: joinAddress(addr), cost_per_mile: cpm }); setEdit(false); reload(); }
     catch (x) { setErr(x.message); }
     setBusy(false);
   };
@@ -403,26 +391,24 @@ function SubTrip({ token, d, reload }) {
       ) : (<div className="card soft" style={{ marginTop: 10 }}>
         <strong>Where do you start from?</strong>
         <p className="small" style={{ margin: '4px 0' }}>Add your home or shop address to see the drive time and fuel cost for every job. Only the office sees it.</p>
-        <div className="row">
-          <div style={{ flex: '3 1 240px' }}><label>Street, town, state</label><input value={addr} onChange={(e) => setAddr(e.target.value)} placeholder="e.g. 123 Main St, Gastonia, NC 28052" autoComplete="street-address" /></div>
-          <div style={{ flex: '1 1 110px' }}><label>Your cost per mile</label><input type="number" step="0.01" min="0" max="5" value={cpm} onChange={(e) => setCpm(e.target.value)} /></div>
-        </div>
+        <AddressBlock value={addr} onChange={(p) => setAddr((x) => ({ ...x, ...p }))} />
+        <div className="row"><div style={{ flex: '0 1 160px' }}><label>Your cost per mile</label><input type="number" step="0.01" min="0" max="5" value={cpm} onChange={(e) => setCpm(e.target.value)} /></div></div>
         <p className="small muted" style={{ margin: '4px 0' }}>Cost per mile covers gas and wear on your truck. $0.70 is a common rule of thumb. Use your own number if you know it.</p>
         {err && <div className="err">{err}</div>}
-        <div className="btns"><button className="btn sm" disabled={busy || addr.trim().length < 6} onClick={save}>{busy ? 'Finding it…' : 'Save'}</button>{d.home?.found && <button className="btn sm alt" onClick={() => setEdit(false)}>Cancel</button>}</div>
+        <div className="btns"><button className="btn sm" disabled={busy || !addr.address?.trim() || !addr.town?.trim() || !addr.state} onClick={save}>{busy ? 'Finding it…' : 'Save'}</button>{d.home?.found && <button className="btn sm alt" onClick={() => setEdit(false)}>Cancel</button>}</div>
       </div>)}
     </div>);
 }
 
 function SubStartBox({ token, home, reload }) {
   const [open, setOpen] = useState(!home?.found);
-  const [addr, setAddr] = useState(home?.address || '');
+  const [addr, setAddr] = useState(() => splitAddress(home?.address));
   const [cpm, setCpm] = useState(String(home?.cost_per_mile ?? 0.7));
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const save = async () => {
     setErr(''); setBusy(true);
-    try { await portal('sub_set_home', { token, address: addr, cost_per_mile: cpm }); setOpen(false); reload(); } catch (x) { setErr(x.message); }
+    try { await portal('sub_set_home', { token, address: joinAddress(addr), cost_per_mile: cpm }); setOpen(false); reload(); } catch (x) { setErr(x.message); }
     setBusy(false);
   };
   if (!open) return <p className="small muted" style={{ marginTop: 24 }}>Drive times are from: {home.address} · ${Number(home.cost_per_mile).toFixed(2)}/mile <button className="link small" onClick={() => setOpen(true)}>change</button></p>;
@@ -430,12 +416,10 @@ function SubStartBox({ token, home, reload }) {
     <div className="card" style={{ marginTop: 24, borderColor: '#000', borderWidth: 2 }}>
       <h2>See drive time on every job</h2>
       <p className="small" style={{ marginTop: 0 }}>Add the address you start from. Each job then shows miles, drive time and what the drive costs you. Only the office sees it.</p>
-      <div className="row">
-        <div style={{ flex: '3 1 240px' }}><label>Street, town, state</label><input value={addr} onChange={(e) => setAddr(e.target.value)} placeholder="e.g. 123 Main St, Gastonia, NC 28052" /></div>
-        <div style={{ flex: '1 1 110px' }}><label>Cost per mile</label><input type="number" step="0.01" min="0" max="5" value={cpm} onChange={(e) => setCpm(e.target.value)} /></div>
-      </div>
+      <AddressBlock value={addr} onChange={(p) => setAddr((x) => ({ ...x, ...p }))} />
+      <div className="row"><div style={{ flex: '0 1 160px' }}><label>Cost per mile</label><input type="number" step="0.01" min="0" max="5" value={cpm} onChange={(e) => setCpm(e.target.value)} /></div></div>
       {err && <div className="err">{err}</div>}
-      <div className="btns"><button className="btn" disabled={busy || addr.trim().length < 6} onClick={save}>{busy ? 'Finding it…' : 'Save'}</button>{home?.found && <button className="btn alt" onClick={() => setOpen(false)}>Cancel</button>}</div>
+      <div className="btns"><button className="btn" disabled={busy || !addr.address?.trim() || !addr.town?.trim() || !addr.state} onClick={save}>{busy ? 'Finding it…' : 'Save'}</button>{home?.found && <button className="btn alt" onClick={() => setOpen(false)}>Cancel</button>}</div>
     </div>);
 }
 
@@ -1246,8 +1230,8 @@ export function TenantPage({ token }) {
         <div className="small">{d.business.name} handles repairs here{d.landlord ? ` for ${d.landlord}` : ''}.</div></div>
       <p className="small">Emergency (active leak, no heat in freezing weather, electrical sparking)? Call <a href={telHref(d.business.phone)}>{d.business.phone}</a> right away. Fire or gas smell: leave and call 911.</p>
       <form onSubmit={send}>
-        <div className="row"><div><label>Your name</label><input required value={f.name} onChange={set('name')} autoComplete="name" /></div>
-          <div><label>Mobile phone</label><input required type="tel" value={f.phone} onChange={set('phone')} autoComplete="tel" /></div></div>
+        <NameFields required value={f.name} onChange={(v) => setF((x) => ({ ...x, name: v }))} />
+        <label>Mobile phone</label><input required type="tel" value={f.phone} onChange={set('phone')} autoComplete="tel" />
         <label>Email (optional)</label><input type="email" value={f.email} onChange={set('email')} autoComplete="email" />
         <label>Where is the problem?</label><input value={f.location} onChange={set('location')} placeholder="e.g. upstairs bathroom, kitchen sink" />
         <label>What's wrong?</label><textarea required value={f.description} onChange={set('description')} placeholder="What's happening, when it started, anything you've tried." />

@@ -206,3 +206,10 @@ details.adddetails .card { border: 0; padding: 10px 0 0; margin: 0; }
 
 /* owner preview banner on public pages */
 .previewbar { position: sticky; top: 0; z-index: 50; background: #fff3c4; color: #000; border-bottom: 2px solid #000; padding: 10px 14px; display: flex; gap: 12px; justify-content: space-between; align-items: center; flex-wrap: wrap; font-size: 14px; }
+
+/* Street / City / State / ZIP */
+.row.addrrow { flex-wrap: nowrap; }
+.addrrow .addrcity { flex: 3 1 0; min-width: 0; }
+.addrrow .addrstate { flex: 0 0 84px; }
+.addrrow .addrzip { flex: 0 0 104px; }
+@media (max-width: 420px) { .row.addrrow { flex-wrap: wrap; } .addrrow .addrcity { flex: 1 1 100%; } .addrrow .addrstate, .addrrow .addrzip { flex: 1 1 0; } }

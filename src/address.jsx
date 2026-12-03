@@ -159,25 +159,60 @@ export function AddressInput({ value, onText, onPick, required }) {
   );
 }
 
+export const STATES = ['SC', 'NC', 'AL', 'AK', 'AZ', 'AR', 'CA', 'CO', 'CT', 'DE', 'DC', 'FL', 'GA', 'HI', 'ID', 'IL', 'IN', 'IA', 'KS', 'KY', 'LA', 'ME', 'MD', 'MA', 'MI', 'MN', 'MS', 'MO', 'MT', 'NE', 'NV', 'NH', 'NJ', 'NM', 'NY', 'ND', 'OH', 'OK', 'OR', 'PA', 'RI', 'SD', 'TN', 'TX', 'UT', 'VT', 'VA', 'WA', 'WV', 'WI', 'WY'];
+const STATE_NAMES = { 'south carolina': 'SC', 'north carolina': 'NC', georgia: 'GA', virginia: 'VA', tennessee: 'TN' };
+export const stateCode = (s) => { const t = String(s || '').trim(); return STATES.includes(t.toUpperCase()) ? t.toUpperCase() : STATE_NAMES[t.toLowerCase()] || ''; };
+// ZIP decides the state when nobody picked one (our area: 27/28 = NC, 29 = SC)
+export const stateFromZip = (z) => ({ '27': 'NC', '28': 'NC', '29': 'SC', '30': 'GA', '31': 'GA', '37': 'TN', '38': 'TN', '22': 'VA', '23': 'VA', '24': 'VA' })[String(z || '').slice(0, 2)] || '';
+
+/** "123 Main St, Gastonia, NC 28052" from the four parts, and back. */
+export const joinAddress = (a) => [a.address, a.town, [a.state, a.zip].filter(Boolean).join(' ')].map((x) => (x || '').trim()).filter(Boolean).join(', ');
+export function splitAddress(str) {
+  const m = String(str || '').trim().match(/^(.*?),\s*([^,]+?),?\s+([A-Za-z]{2})\s*(\d{5}(?:-\d{4})?)?$/);
+  return m ? { address: m[1], town: m[2], state: m[3].toUpperCase(), zip: m[4] || '' } : { address: String(str || ''), town: '', state: '', zip: '' };
+}
+
 /**
- * Address + town/ZIP in one block. After a suggestion is picked, town/ZIP collapse into a
- * "✓ Found" line (with a "change" link); they only show as boxes when typed by hand.
- * props.value: { address, town, zip }  props.onChange(patch)  props.onPicked(fullPick) optional
+ * Street, City, State and ZIP as four separate boxes. Typing the street suggests real
+ * addresses; picking one fills the other three (still editable).
+ * props.value: { address, town, state, zip }  props.onChange(patch)  props.onPicked(fullPick) optional
  */
 export function AddressBlock({ value, onChange, onPicked, required, label = 'Street address' }) {
-  const [picked, setPicked] = useState(false);
   return (<>
-    {label && <label>{label}</label>}
+    <label>{label || 'Street address'}</label>
     <AddressInput required={required} value={value.address || ''}
-      onText={(t) => { setPicked(false); onChange({ address: t }); }}
-      onPick={(a) => { onChange({ address: a.street, town: a.town || value.town || '', zip: a.zip || value.zip || '' }); onPicked?.(a); setPicked(!!a.town); }} />
-    {picked ? (
-      <div className="small" style={{ color: '#0a5a22' }}>✓ Found: {[value.town, value.state].filter(Boolean).join(', ')}{value.zip ? ' ' + value.zip : ''}
-        {' '}<button type="button" className="link small" onClick={() => setPicked(false)}>change</button></div>
-    ) : (
-      <div className="row">
-        <div><label>Town</label><input value={value.town || ''} onChange={(e) => onChange({ town: e.target.value })} /></div>
-        <div><label>ZIP</label><input inputMode="numeric" value={value.zip || ''} onChange={(e) => onChange({ zip: e.target.value })} /></div>
-      </div>)}
+      onText={(t) => onChange({ address: t })}
+      onPick={(a) => { onChange({ address: a.street, town: a.town || value.town || '', state: stateCode(a.state) || stateFromZip(a.zip) || value.state || '', zip: a.zip || value.zip || '' }); onPicked?.(a); }} />
+    <div className="row addrrow">
+      <div className="addrcity"><label>City</label><input required={required} autoComplete="address-level2" value={value.town || ''} onChange={(e) => onChange({ town: e.target.value })} /></div>
+      <div className="addrstate"><label>State</label>
+        <select required={required} autoComplete="address-level1" value={value.state || ''} onChange={(e) => onChange({ state: e.target.value })}>
+          <option value="">—</option>{STATES.map((x) => <option key={x}>{x}</option>)}</select></div>
+      <div className="addrzip"><label>ZIP</label><input required={required} inputMode="numeric" autoComplete="postal-code" pattern="\d{5}(-\d{4})?" title="5-digit ZIP" maxLength={10} value={value.zip || ''}
+        onChange={(e) => { const zip = e.target.value; onChange({ zip, ...(!value.state && stateFromZip(zip) ? { state: stateFromZip(zip) } : {}) }); }} /></div>
+    </div>
   </>);
+}
+
+/** "Mary Ann Smith" -> { first: 'Mary Ann', last: 'Smith' } (last word is the last name) */
+export function splitName(full) {
+  const t = String(full || '').trim().replace(/\s+/g, ' ');
+  const i = t.lastIndexOf(' ');
+  return i < 0 ? { first: t, last: '' } : { first: t.slice(0, i), last: t.slice(i + 1) };
+}
+export const joinName = (p) => [p.first, p.last].map((x) => (x || '').trim()).filter(Boolean).join(' ');
+
+/**
+ * First name + Last name as two boxes, saved together as one full name.
+ * props.value: full name string  props.onChange(fullName)  props.who: label prefix, e.g. "Tenant "
+ */
+export function NameFields({ value, onChange, required, who = '' }) {
+  const [p, setP] = useState(() => splitName(value));
+  useEffect(() => { if (joinName(p) !== String(value || '').trim().replace(/\s+/g, ' ')) setP(splitName(value)); }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
+  const upd = (k) => (e) => { const n = { ...p, [k]: e.target.value }; setP(n); onChange(joinName(n)); };
+  return (
+    <div className="row">
+      <div><label>{who}First name</label><input required={required} autoComplete="given-name" value={p.first} onChange={upd('first')} /></div>
+      <div><label>{who}Last name</label><input required={required} autoComplete="family-name" value={p.last} onChange={upd('last')} /></div>
+    </div>);
 }

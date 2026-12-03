@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { sb, fmt$, fmtDate, fmtDateTime, round2, telHref } from './lib.js';
 import { Page, q } from './owner.jsx';
+import { NameFields } from './address.jsx';
 
 const openDoc = async (path) => {
   const { data, error } = await sb.storage.from('docs').createSignedUrl(path, 300);
@@ -42,8 +43,8 @@ function Invites({ onChange }) {
       <h2>Invite a realtor</h2>
       <p className="small muted">They're approved automatically when they sign in with this exact email. The link alone doesn't give access — they still sign in with Google or a password — so a forwarded link is useless to anyone else.</p>
       <form onSubmit={create}>
-        <div className="row"><div><label>Realtor name</label><input value={f.name} onChange={set('name')} /></div>
-          <div><label>Email they'll sign in with</label><input type="email" required value={f.email} onChange={set('email')} /></div></div>
+        <NameFields who="Realtor " value={f.name} onChange={(v) => setF((x) => ({ ...x, name: v }))} />
+        <label>Email they'll sign in with</label><input type="email" required value={f.email} onChange={set('email')} />
         <div className="row"><div><label>Mobile (to text the link)</label><input type="tel" value={f.phone} onChange={set('phone')} /></div>
           <div><label>Brokerage</label><input value={f.brokerage} onChange={set('brokerage')} /></div></div>
         {err && <div className="err">{err}</div>}
