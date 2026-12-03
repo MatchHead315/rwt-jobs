@@ -139,8 +139,8 @@ export function QuoteForm() {
 
   return (
     <Shell title="Request a quote">
-      <h1>Request a free quote</h1>
-      <p className="muted">Free estimate, no obligation. Takes about a minute.</p>
+      <h1>Let's start fixing</h1>
+      <p className="muted">Tell us what needs fixing. Free estimate, no obligation, about a minute.</p>
       <form onSubmit={submit}>
         <input className="hp" tabIndex={-1} autoComplete="off" value={f.website} onChange={(e) => set('website')(e.target.value)} aria-hidden="true" />
         <div className="card">
