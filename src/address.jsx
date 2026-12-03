@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { portal } from './lib.js';
 
-// Google Places address autocomplete (Places API "New").
-// Falls back to a plain text box if no Maps key is set or Google can't load.
+// Address autocomplete. Uses Google Places when a Maps key is set; otherwise our own free search:
+// county property records first (York County SC, Gaston County NC), then a general map search.
 
 const LAKE_WYLIE = { lat: 35.1085, lng: -81.0425 };
 let loader = null;
@@ -70,7 +70,19 @@ export function AddressInput({ value, onText, onPick, required }) {
 
   const search = (text) => {
     clearTimeout(timer.current);
-    if (!ready || text.trim().length < 3 || text === lastPicked.current) { setSugs([]); return; }
+    if (text.trim().length < 3 || text === lastPicked.current) { setSugs([]); return; }
+    if (!ready) {
+      // Free search: needs a house number and a few letters of the street
+      if (!/^\s*\d+\s+[A-Za-z0-9]{2,}/.test(text)) { setSugs([]); return; }
+      timer.current = setTimeout(async () => {
+        try {
+          const { results } = await portal('search', { q: text }, 'records');
+          setSugs((results || []).map((r, i) => ({ key: `r${i}${r.address}`, main: r.address, sub: [r.town, r.state].filter(Boolean).join(', ') + (r.source === 'county' ? ` · ${r.county} records` : ''), free: r })));
+          setOpen(true); setActive(-1);
+        } catch { setSugs([]); }
+      }, 350);
+      return;
+    }
     timer.current = setTimeout(async () => {
       try {
         const { AutocompleteSuggestion, AutocompleteSessionToken } = lib.current;
@@ -82,7 +94,8 @@ export function AddressInput({ value, onText, onPick, required }) {
           includedPrimaryTypes: ['street_address', 'premise', 'subpremise'],
           locationBias: { center: LAKE_WYLIE, radius: 50000 },
         });
-        setSugs((suggestions || []).filter((s) => s.placePrediction).slice(0, 5));
+        setSugs((suggestions || []).filter((s) => s.placePrediction).slice(0, 5).map((s) => ({
+          key: s.placePrediction.placeId, main: s.placePrediction.mainText?.text || s.placePrediction.text.text, sub: s.placePrediction.secondaryText?.text || '', g: s })));
         setOpen(true); setActive(-1);
       } catch { setSugs([]); }
     }, 220);
@@ -90,15 +103,21 @@ export function AddressInput({ value, onText, onPick, required }) {
 
   const pick = async (s) => {
     setOpen(false); setSugs([]);
+    if (s.free) {
+      const r = s.free;
+      lastPicked.current = r.address;
+      onPick({ street: r.address, town: r.town || '', zip: r.zip || '', state: r.state || '', lat: r.lat ?? null, lng: r.lng ?? null, place_id: '', county: r.county || '', verified: true });
+      return;
+    }
     try {
-      const place = s.placePrediction.toPlace();
+      const place = s.g.placePrediction.toPlace();
       await place.fetchFields({ fields: ['addressComponents', 'formattedAddress', 'location'] });
       const p = partsFrom(place.addressComponents);
-      const street = p.street || s.placePrediction.mainText?.text || s.placePrediction.text.text;
+      const street = p.street || s.main;
       lastPicked.current = street;
-      onPick({ ...p, street, lat: place.location?.lat(), lng: place.location?.lng(), place_id: place.id, formatted: place.formattedAddress });
+      onPick({ ...p, street, lat: place.location?.lat(), lng: place.location?.lng(), place_id: place.id, formatted: place.formattedAddress, verified: true });
     } catch {
-      onText(s.placePrediction.text.text);
+      onText(s.g.placePrediction.text.text);
     } finally {
       token.current = null; // session ends after a pick
     }
@@ -121,20 +140,20 @@ export function AddressInput({ value, onText, onPick, required }) {
         onKeyDown={onKey}
         onBlur={() => setTimeout(() => setOpen(false), 150)}
         onFocus={() => sugs.length && setOpen(true)}
-        autoComplete={ready ? 'off' : 'street-address'}
-        placeholder={ready ? 'Start typing your address…' : ''}
+        autoComplete="off"
+        placeholder="Start typing your address…"
         role="combobox"
         aria-expanded={open}
       />
       {open && sugs.length > 0 && (
         <ul className="ac-list" role="listbox">
           {sugs.map((s, i) => (
-            <li key={s.placePrediction.placeId} role="option" aria-selected={i === active}
+            <li key={s.key} role="option" aria-selected={i === active}
               className={i === active ? 'on' : ''} onMouseDown={(e) => { e.preventDefault(); pick(s); }}>
-              <strong>{s.placePrediction.mainText?.text || s.placePrediction.text.text}</strong>
-              <span>{s.placePrediction.secondaryText?.text || ''}</span>
+              <strong>{s.main}</strong>
+              <span>{s.sub}</span>
             </li>))}
-          <li className="ac-foot">Powered by Google</li>
+          <li className="ac-foot">{ready ? 'Powered by Google' : 'Not listed? Just keep typing your full address.'}</li>
         </ul>)}
     </div>
   );

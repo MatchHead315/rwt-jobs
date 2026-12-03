@@ -190,3 +190,16 @@ label.btn input[hidden] { display: none; }
 .tqtext { font-weight: 700; margin: 2px 0 6px; }
 details.adddetails > summary { cursor: pointer; padding: 4px 0; }
 details.adddetails .card { border: 0; padding: 10px 0 0; margin: 0; }
+
+/* estimate lines as cards on a phone */
+@media (max-width: 700px) {
+  table.items.stack { display: block; overflow: visible; }
+  table.items.stack thead { display: none; }
+  table.items.stack tbody { display: block; }
+  table.items.stack tr { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px 8px; border: 1px solid var(--line); padding: 8px; margin-bottom: 8px; }
+  table.items.stack td { display: block; width: auto !important; padding: 0; border: 0; }
+  table.items.stack td[data-l="Description"] { grid-column: 1 / -1; order: -1; }
+  table.items.stack td[data-l]::before { content: attr(data-l); display: block; font-size: .7rem; font-weight: 700; color: #666; }
+  table.items.stack td[data-l=""]::before { content: none; }
+  table.items.stack td[data-l="Amount"] { font-weight: 800; align-self: end; }
+}

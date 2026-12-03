@@ -743,6 +743,7 @@ function HomeProfile({ property, reload }) {
       {(property.nickname || property.tenant_name) && <div className="small" style={{ marginTop: 6 }}>{property.nickname ? <strong>{property.nickname}</strong> : null}{property.tenant_name ? ` · Tenant: ${property.tenant_name}${property.tenant_phone ? ' ' + property.tenant_phone : ''}` : ''}</div>}
       {(Array.isArray(property.appliances) && property.appliances.length > 0) && <div className="small" style={{ marginTop: 6 }}><strong>Appliances:</strong> {property.appliances.map((a) => [a.item, a.brand, a.model].filter(Boolean).join(' ')).join(' · ')}</div>}
       {(Array.isArray(property.paint_colors) && property.paint_colors.length > 0) && <div className="small" style={{ marginTop: 4 }}><strong>Paint:</strong> {property.paint_colors.map((c) => `${c.room || ''}: ${[c.brand, c.color, c.sheen].filter(Boolean).join(' ')}`).join(' · ')}</div>}
+      <CountyFacts property={property} reload={reload} />
       {open && (<>
         <div className="grid2">{PROFILE_FIELDS.map(([k, label]) => <div key={k}><label>{label}</label><input value={f[k] || ''} onChange={(e) => setF((x) => ({ ...x, [k]: e.target.value }))} /></div>)}</div>
         <div className="btns"><button className="btn sm" onClick={async () => {
@@ -750,6 +751,28 @@ function HomeProfile({ property, reload }) {
           await sb.from('properties').update(patch).eq('id', property.id); setOpen(false); reload();
         }}>Save home profile</button></div>
       </>)}
+    </div>
+  );
+}
+
+// County record facts (filled automatically when the address is saved)
+function CountyFacts({ property: p, reload }) {
+  const [busy, setBusy] = useState(false);
+  const st = p.records?.status;
+  const refresh = async () => {
+    setBusy(true);
+    try { const { error } = await sb.rpc('refresh_property_records', { pid: p.id }); if (error) throw error; await new Promise((r) => setTimeout(r, 6000)); reload(); } catch { /* shown below */ }
+    setBusy(false);
+  };
+  const baths = p.baths ? `${Number(p.baths)} full${Number(p.half_baths) ? ` + ${Number(p.half_baths)} half` : ''} bath` : '';
+  const facts = [p.year_built && `Built ${p.year_built}`, p.sqft && `${Number(p.sqft).toLocaleString()} sq ft`, p.stories && `${p.stories} stor${p.stories === '1' ? 'y' : 'ies'}`, baths, p.acres && `${p.acres} acres`].filter(Boolean);
+  return (
+    <div className="small" style={{ marginTop: 8 }}>
+      {st === 'found' ? (<>
+        <div><strong>County record:</strong> {facts.join(' · ') || '—'}</div>
+        <div className="muted">{[p.jurisdiction, p.county, p.flood_zone && `Flood zone ${p.flood_zone}`, p.owner_occupied && 'Owner-occupied (legal residence)', p.parcel_id && `Parcel ${p.parcel_id}`].filter(Boolean).join(' · ')}</div>
+      </>) : <span className="muted">{st === 'not found' ? 'No county record found for this address.' : st === 'several matches' ? 'Several county records match this street; fix the address to pick one.' : busy ? '' : 'County record not looked up yet.'}</span>}
+      {' '}<button className="link small" disabled={busy} onClick={refresh}>{busy ? 'Looking up…' : st ? 'Refresh' : 'Look it up'}</button>
     </div>
   );
 }
@@ -867,7 +890,8 @@ function EstimatesSection({ req, settings, reload }) {
     setBusy(true);
     const valid = new Date(); valid.setDate(valid.getDate() + Number(settings.estimate_valid_days || 30));
     const e = await q(sb.from('estimates').insert({
-      request_id: req.id, assignment_id: assignment?.id || null, scope_text: req.description,
+      request_id: req.id, assignment_id: assignment?.id || null,
+      scope_text: Array.isArray(req.scope) && req.scope.length ? req.scope.map((l, i) => `${i + 1}. ${l.title}`).join('\n') : req.description,
       markup_pct: settings.default_markup_pct, tax_rate_pct: settings.tax_rate_pct, deposit_pct: settings.default_deposit_pct,
       agreement_text: settings.agreement_text, valid_until: valid.toISOString().slice(0, 10),
     }).select('id').single());
@@ -948,18 +972,18 @@ function EstimateEditor({ est, req, settings, reload }) {
       <div className="spread"><strong>Estimate #{est.number}</strong><span className={'badge' + (est.status === 'signed' ? ' solid' : '')}>{est.status}</span></div>
       {est.status === 'void' ? <p className="small muted">Voided.</p> : (<>
         <div style={{ overflowX: 'auto' }}>
-          <table className="items"><thead><tr><th>Type</th><th style={{ minWidth: 180 }}>Description</th><th>Qty</th><th>Unit</th><th>Your cost</th><th>Price</th><th>Tax</th><th className="num">Amount</th><th></th></tr></thead>
+          <table className="items stack"><thead><tr><th>Type</th><th style={{ minWidth: 180 }}>Description</th><th>Qty</th><th>Unit</th><th>Your cost</th><th>Price</th><th>Tax</th><th className="num">Amount</th><th></th></tr></thead>
             <tbody>{items.map((it, i) => (
               <tr key={i}>
-                <td><select disabled={locked} value={it.kind} onChange={(e) => upd(i, 'kind', e.target.value)}><option value="labor">Labor</option><option value="material">Material</option><option value="other">Other</option></select></td>
-                <td><input disabled={locked} value={it.description} onChange={(e) => upd(i, 'description', e.target.value)} /></td>
-                <td style={{ width: 64 }}><input disabled={locked} type="number" step="0.25" value={it.qty} onChange={(e) => upd(i, 'qty', e.target.value)} /></td>
-                <td style={{ width: 64 }}><input disabled={locked} value={it.unit || ''} onChange={(e) => upd(i, 'unit', e.target.value)} /></td>
-                <td style={{ width: 90 }}><input disabled={locked} type="number" step="0.01" value={it.unit_cost} onChange={(e) => upd(i, 'unit_cost', e.target.value)} /></td>
-                <td style={{ width: 90 }}><input disabled={locked} type="number" step="0.01" value={it.unit_price} onChange={(e) => upd(i, 'unit_price', e.target.value)} /></td>
-                <td><input disabled={locked} type="checkbox" checked={!!it.taxable} onChange={(e) => upd(i, 'taxable', e.target.checked)} /></td>
-                <td className="num">{fmt$((Number(it.qty) || 0) * (Number(it.unit_price) || 0))}</td>
-                <td>{!locked && <button className="link" onClick={() => setItems((x) => x.filter((_, j) => j !== i))}>✕</button>}</td>
+                <td data-l="Type"><select disabled={locked} value={it.kind} onChange={(e) => upd(i, 'kind', e.target.value)}><option value="labor">Labor</option><option value="material">Material</option><option value="other">Other</option></select></td>
+                <td data-l="Description"><input disabled={locked} value={it.description} onChange={(e) => upd(i, 'description', e.target.value)} /></td>
+                <td data-l="Qty" style={{ width: 64 }}><input disabled={locked} type="number" step="0.25" value={it.qty} onChange={(e) => upd(i, 'qty', e.target.value)} /></td>
+                <td data-l="Unit" style={{ width: 64 }}><input disabled={locked} value={it.unit || ''} onChange={(e) => upd(i, 'unit', e.target.value)} /></td>
+                <td data-l="Your cost" style={{ width: 90 }}><input disabled={locked} type="number" step="0.01" value={it.unit_cost} onChange={(e) => upd(i, 'unit_cost', e.target.value)} /></td>
+                <td data-l="Price" style={{ width: 90 }}><input disabled={locked} type="number" step="0.01" value={it.unit_price} onChange={(e) => upd(i, 'unit_price', e.target.value)} /></td>
+                <td data-l="Tax"><input disabled={locked} type="checkbox" checked={!!it.taxable} onChange={(e) => upd(i, 'taxable', e.target.checked)} /></td>
+                <td data-l="Amount" className="num">{fmt$((Number(it.qty) || 0) * (Number(it.unit_price) || 0))}</td>
+                <td data-l="">{!locked && <button className="link" onClick={() => setItems((x) => x.filter((_, j) => j !== i))}>✕</button>}</td>
               </tr>))}</tbody></table>
         </div>
         {!locked && <div className="btns"><button className="btn sm alt" onClick={() => setItems((x) => [...x, blankEstItem()])}>+ Add line</button></div>}
@@ -1320,7 +1344,11 @@ export function Settings() {
         </div>
         <label>Google Maps key (for address autocomplete)</label>
         <input value={f.maps_api_key || ''} onChange={set('maps_api_key')} placeholder="AIza…" autoComplete="off" />
-        <p className="small muted">A browser key restricted to your app's address. Leave blank to turn address suggestions off.</p>
+        <p className="small muted">Optional. Without it, address suggestions come from county property records plus a free map search.</p>
+        <h2 style={{ marginTop: 24 }}>County property records</h2>
+        <p className="small muted" style={{ marginTop: 0 }}>When an address is saved, the app looks up the county record and fills in year built, size, stories, baths, flood zone and whether it's inside town limits. It never overwrites what someone typed. York County, SC is always on.</p>
+        <label className="check"><input type="checkbox" checked={!!f.records_nc} onChange={(e) => setF((x) => ({ ...x, records_nc: e.target.checked }))} /> Also look up Gaston County, NC (Belmont, Cramerton, Mount Holly, Gastonia)</label>
+        <p className="small muted">Gaston County's GIS terms say its data may not be "used for trade or commercial purposes" (N.C.G.S. 132-10). Check with Gaston County GIS (tax_gis@gastongov.com, 704-810-5827) before turning this on.</p>
         <h2 style={{ marginTop: 24 }}>Price book (used by the inspection AI)</h2>
         <div className="row">
           <div><label>Hourly labor rate $</label><input type="number" value={f.hourly_rate ?? ''} onChange={set('hourly_rate')} /></div>

@@ -81,13 +81,20 @@ function Radio({ name, options, value, onChange }) {
   );
 }
 
+const QUOTE_DRAFT = 'rwt_quote_draft';
+const blankQuote = { work_types: [], description: '', urgency: '', address: '', town: '', zip: '', lat: null, lng: null, place_id: '', verified: false, own_rent: '', name: '', phone: '', email: '', contact_method: '', notes: '', website: '' };
 export function QuoteForm() {
-  const [f, setF] = useState({ returning: '', work_types: [], description: '', urgency: '', address: '', town: '', zip: '', lat: null, lng: null, place_id: '', own_rent: '', name: '', phone: '', email: '', contact_method: '', notes: '', ok_to_text: false, website: '' });
-  const onPick = (a) => setF((x) => ({
-    ...x, address: a.street, zip: a.zip || '', lat: a.lat ?? null, lng: a.lng ?? null, place_id: a.place_id || '',
-    town: TOWNS.find((t) => t.toLowerCase() === (a.town || '').toLowerCase()) || 'Other nearby area',
-    notes: TOWNS.some((t) => t.toLowerCase() === (a.town || '').toLowerCase()) || !a.town || x.notes.includes(a.town) ? x.notes : (x.notes ? x.notes + '\n' : '') + `Town: ${a.town}${a.state ? ', ' + a.state : ''}`,
-  }));
+  // Picks up where they left off if they leave the page (no files, nothing sensitive)
+  const [f, setF] = useState(() => { try { return { ...blankQuote, ...JSON.parse(localStorage.getItem(QUOTE_DRAFT) || '{}'), website: '' }; } catch { return blankQuote; } });
+  useEffect(() => { try { localStorage.setItem(QUOTE_DRAFT, JSON.stringify({ ...f, website: '' })); } catch { /* ignore */ } }, [f]);
+  const onPick = (a) => setF((x) => {
+    const known = TOWNS.find((t) => t.toLowerCase() === (a.town || '').toLowerCase());
+    return {
+      ...x, address: a.street, zip: a.zip || '', lat: a.lat ?? null, lng: a.lng ?? null, place_id: a.place_id || '', verified: !!a.verified,
+      town: known || (a.town ? 'Other nearby area' : x.town),
+      notes: known || !a.town || x.notes.includes(a.town) ? x.notes : (x.notes ? x.notes + '\n' : '') + `Town: ${a.town}${a.state ? ', ' + a.state : ''}`,
+    };
+  });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [done, setDone] = useState(null);
@@ -106,7 +113,8 @@ export function QuoteForm() {
     if (!f.contact_method) return setErr('Please pick the best way to reach you.');
     setBusy(true);
     try {
-      const r = await portal('intake', { ...f, answers, returning: f.returning.startsWith('Yes') });
+      const r = await portal('intake', { ...f, answers, returning: false, ok_to_text: f.contact_method !== 'Call' });
+      try { localStorage.removeItem(QUOTE_DRAFT); } catch { /* ignore */ }
       let note = '';
       if (files.length && r.track) {
         try { await uploadRequestMedia(r.track, files, setUpMsg); note = `${files.length} photo${files.length > 1 ? 's/videos' : ''} added to your request.`; }
@@ -136,10 +144,6 @@ export function QuoteForm() {
       <form onSubmit={submit}>
         <input className="hp" tabIndex={-1} autoComplete="off" value={f.website} onChange={(e) => set('website')(e.target.value)} aria-hidden="true" />
         <div className="card">
-          <label>Have we worked with you before?</label>
-          <Radio name="ret" options={["No, I'm new", "Yes, I'm a returning customer"]} value={f.returning} onChange={set('returning')} />
-        </div>
-        <div className="card">
           <h2>The job</h2>
           <label>What do you need done?</label>
           <div className="chips">{WORK.map((w) => <span key={w} className={'chip' + (f.work_types.includes(w) ? ' on' : '')} onClick={() => toggleWork(w)}>{w}</span>)}</div>
@@ -154,14 +158,17 @@ export function QuoteForm() {
           <MediaPicker files={files} setFiles={setFiles} />
           <label>How soon do you need it?</label>
           <Radio name="urg" options={URGENCY} value={f.urgency} onChange={set('urgency')} />
+          {/^Emergency/.test(f.urgency) && <div className="card" style={{ borderColor: '#b00020', borderWidth: 2, marginTop: 8 }}>
+            <strong>For an emergency, call or text us now</strong> so we can help right away. You can still send this form too.
+            <div className="btns"><a className="btn" href="tel:+13149414573">Call {BIZ_PHONE}</a><a className="btn alt" href="sms:+13149414573">Text</a></div></div>}
         </div>
         <div className="card">
           <h2>Where</h2>
           <label>Street address</label>
-          <AddressInput required value={f.address} onText={(t) => setF((x) => ({ ...x, address: t, place_id: '', lat: null, lng: null }))} onPick={onPick} />
-          {f.place_id && <div className="small muted">✓ Address found on Google Maps{f.zip ? ` · ZIP ${f.zip}` : ''}</div>}
-          <label>Town</label>
-          <select required value={f.town} onChange={(e) => set('town')(e.target.value)}><option value="">Choose…</option>{TOWNS.map((t) => <option key={t}>{t}</option>)}</select>
+          <AddressInput required value={f.address} onText={(t) => setF((x) => ({ ...x, address: t, place_id: '', lat: null, lng: null, verified: false }))} onPick={onPick} />
+          {f.verified && f.town && <div className="small" style={{ color: '#0a5a22' }}>✓ Found{f.town !== 'Other nearby area' ? ` in ${f.town}` : ''}{f.zip ? ` · ZIP ${f.zip}` : ''} <button type="button" className="link small" onClick={() => set('verified')(false)}>change town</button></div>}
+          {!(f.verified && f.town) && (<><label>Town</label>
+            <select required value={f.town} onChange={(e) => set('town')(e.target.value)}><option value="">Choose…</option>{TOWNS.map((t) => <option key={t}>{t}</option>)}</select></>)}
           <label>Do you own or rent?</label>
           <Radio name="own" options={['Own', 'Rent', 'Property manager / landlord']} value={f.own_rent} onChange={set('own_rent')} />
         </div>
@@ -171,13 +178,13 @@ export function QuoteForm() {
           <input required value={f.name} onChange={(e) => set('name')(e.target.value)} autoComplete="name" />
           <label>Mobile phone</label>
           <input required type="tel" value={f.phone} onChange={(e) => set('phone')(e.target.value)} autoComplete="tel" />
-          <label>Email (optional)</label>
+          <label>Email <span className="muted small">(optional — your estimate and job updates come here)</span></label>
           <input type="email" value={f.email} onChange={(e) => set('email')(e.target.value)} autoComplete="email" />
           <label>Best way to reach you</label>
           <Radio name="cm" options={['Call', 'Text', 'Either']} value={f.contact_method} onChange={set('contact_method')} />
+          {f.contact_method && f.contact_method !== 'Call' && <p className="small muted" style={{ margin: 0 }}>We'll text you about this request. Reply STOP any time.</p>}
           <label>Anything else we should know? (optional)</label>
           <textarea value={f.notes} onChange={(e) => set('notes')(e.target.value)} placeholder="Best times to reach you, gate or parking info, pets, landlord contact if renting, other town…" />
-          <label className="check"><input type="checkbox" checked={f.ok_to_text} onChange={(e) => set('ok_to_text')(e.target.checked)} />It's OK to text me about this request and future maintenance reminders.</label>
           <p className="small muted">Please don't include alarm codes, lockbox codes or payment details. We'll get anything like that by phone.</p>
         </div>
         {err && <div className="err">{err}</div>}

@@ -10,8 +10,8 @@ export const sb = createClient(SUPABASE_URL, SUPABASE_KEY, {
 });
 
 // Calls to the public portal (sub / customer / invoice / work order pages).
-export async function portal(action, body = {}) {
-  const r = await fetch(`${SUPABASE_URL}/functions/v1/portal`, {
+export async function portal(action, body = {}, fn = 'portal') {
+  const r = await fetch(`${SUPABASE_URL}/functions/v1/${fn}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` },
     body: JSON.stringify({ action, ...body }),
