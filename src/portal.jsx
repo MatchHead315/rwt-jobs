@@ -99,7 +99,8 @@ function PortalLogin() {
             <div className="btns"><button className="btn" disabled={busy}>{mode === 'link' ? 'Email me a link' : signup ? 'Create account' : 'Sign in'}</button></div>
             {mode === 'password' && <p className="small"><button type="button" className="link" onClick={() => { setSignup(!signup); setErr(''); }}>{signup ? 'I already have an account' : 'New here? Create an account'}</button></p>}
           </form>)}
-        <p className="small muted" style={{ marginTop: 30 }}>Just need a price? <a href="#/quote">Request a quote</a> — no account needed.</p>
+        <p className="small muted" style={{ marginTop: 30 }}>Just need a price? <a href="#/quote">Let's start fixing</a> — no account needed.</p>
+        <p className="small muted">Subcontractors and tenants don't need an account: use the link we texted you. Lost it? Call or text <a href={telHref(BIZ_PHONE)}>{BIZ_PHONE}</a>.</p>
       </div>
     </Frame>
   );
@@ -152,6 +153,8 @@ export function Portal({ sub, id }) {
   const load = async (session) => {
     if (!session) return setSt({ loading: false });
     if (window.location.hash.includes('access_token')) window.history.replaceState(null, '', window.location.pathname + '#/portal');
+    // The owner signs in through the same website button: send them to the office dashboard
+    try { const { data: admin } = await sb.rpc('is_admin'); if (admin && !sub) { window.location.hash = '#/'; return; } } catch { /* not the owner */ }
     try { const ov = await rpc('portal_overview'); setSt({ loading: false, session, ov }); }
     catch (e) { setSt({ loading: false, session, err: e.message }); }
   };
