@@ -9,9 +9,9 @@ export const sb = createClient(SUPABASE_URL, SUPABASE_KEY, {
   auth: { flowType: 'implicit', detectSessionInUrl: true, persistSession: true },
 });
 
-// Calls to the public portal (sub / customer / invoice / work order pages).
+// Calls to the public portal (sub / homeowner / invoice / work order pages).
 // Owner preview: a public page opened from the job page with ?preview=1 shows exactly what the
-// customer or sub sees, without marking anything as seen and with every action turned off.
+// homeowner or sub sees, without marking anything as seen and with every action turned off.
 // The flag sticks for the tab (sessionStorage), so links inside the preview stay in preview.
 export function isPreview() {
   try {
@@ -68,7 +68,7 @@ export const STATUS_LABEL = {
   closed: 'Closed', cancelled: 'Cancelled',
 };
 
-// What customers see. Never mentions subs, costs or markup.
+// What homeowners see. Never mentions subs, costs or markup.
 export const CUSTOMER_STAGE = {
   received: 'Received', preparing: 'Preparing your estimate', visit: 'Estimate visit', estimate_ready: 'Estimate ready',
   approved: 'Approved', scheduled: 'Scheduled', in_progress: 'In progress', complete: 'Complete', paid: 'Paid', cancelled: 'Cancelled',

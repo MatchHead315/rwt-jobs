@@ -57,7 +57,7 @@ export function SpotMap({ lat, lng, height = 220 }) {
   return (<div className="mapbox" style={{ height }}><div ref={ref} className="mapfill" /><LayerToggle sat={sat} setSat={setSat} /></div>);
 }
 
-// Ride-share style picker: the pin stays in the middle, the customer moves the map under it.
+// Ride-share style picker: the pin stays in the middle, the homeowner moves the map under it.
 export function PinPicker({ start, zoom = 18, height = 320, onChange }) {
   const ref = useRef(null);
   const [sat, setSat] = useState(true);

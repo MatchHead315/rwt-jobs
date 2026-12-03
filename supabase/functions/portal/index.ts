@@ -1,6 +1,6 @@
 // Public portal API for Running With Tools Jobs.
 // Everything here is reached WITHOUT logging in, so every action is gated by a
-// long random token (sub link, customer estimate link, invoice link, work order link).
+// long random token (sub link, homeowner estimate link, invoice link, work order link).
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
@@ -109,7 +109,7 @@ function cleanAnswers(v: unknown) {
   return out;
 }
 
-// Photos/videos a customer attaches to a request (before any job exists)
+// Photos/videos a homeowner attaches to a request (before any job exists)
 const MEDIA = /^(image\/(jpeg|png|webp|heic|heif)|video\/(mp4|quicktime|webm))$/;
 async function requestMedia(rid: string) {
   const { data: docs } = await db.from("documents").select("id, storage_path, mime, created_at").eq("request_id", rid).is("job_id", null).like("storage_path", "%/req-%").order("created_at");
@@ -250,7 +250,7 @@ async function intake(b: Record<string, unknown>) {
   const email = str(b.email, 200).toLowerCase() || null;
   const digits = phone.replace(/\D/g, "").slice(-10);
 
-  // Match an existing customer by phone or email, so repeat customers build history.
+  // Match an existing homeowner by phone or email, so repeat homeowners build history.
   let customerId: string | null = null;
   const { data: cands } = await db.from("customers").select("id, phone, email").limit(500);
   for (const c of cands ?? []) {
@@ -317,7 +317,7 @@ async function subView(token: string, preview = false) {
   const r = a.requests, p = r.properties;
   const s = await settings();
   const spot = await propertySpot(p);
-  // Scope lines for the sub (no customer prices; code refs only as plain text)
+  // Scope lines for the sub (no homeowner prices; code refs only as plain text)
   // deno-lint-ignore no-explicit-any
   const scope = (Array.isArray(r.scope) ? r.scope : []).slice(0, 80).map((x: any) => ({
     id: str(x.id, 60), title: str(x.title, 300), detail: str(x.detail, 2000), qty: num(x.qty) || null, unit: str(x.unit, 20) || null,
@@ -384,7 +384,7 @@ async function estimateView(token: string, req: Request, preview = false) {
   if (!e || e.status === "void" || (e.status === "draft" && !preview)) return fail("This estimate isn't available. Please contact us.", 404);
   if (e.status === "sent" && !preview) {
     await db.from("estimates").update({ status: "viewed", viewed_at: new Date().toISOString() }).eq("id", e.id);
-    await log(e.request_id, "customer", "Customer opened estimate", `#${e.number}`);
+    await log(e.request_id, "customer", "Homeowner opened estimate", `#${e.number}`);
     e.status = "viewed";
   }
   const { data: items } = await db.from("estimate_items").select("kind, description, qty, unit, unit_price, taxable").eq("estimate_id", e.id).order("sort");
@@ -711,7 +711,7 @@ async function subVisit(token: string, b: Record<string, unknown>) {
   return json({ ok: true });
 }
 
-// ---------- customer job tracker (no login, long random link) ----------
+// ---------- homeowner job tracker (no login, long random link) ----------
 const STAGES = ["received", "preparing", "estimate_ready", "approved", "scheduled", "complete", "paid"];
 async function getTracked(token: string) {
   if (!/^[a-f0-9]{30,64}$/.test(token)) return null;
@@ -757,7 +757,7 @@ async function trackView(token: string) {
   });
 }
 
-// Questions as the customer sees them: plain question text, which line it's about, who asked.
+// Questions as the homeowner sees them: plain question text, which line it's about, who asked.
 // deno-lint-ignore no-explicit-any
 function trackQuestions(qs: any[], scope: unknown) {
   const lines = Array.isArray(scope) ? scope : [];
@@ -779,13 +779,13 @@ async function trackPickVisit(token: string, b: Record<string, unknown>) {
   const opt = Array.isArray(a.visit_options) ? a.visit_options[i] : null;
   if (!opt) return fail("Please pick one of the times shown.");
   await db.from("assignments").update({ visit_status: "confirmed", visit_date: opt.date, visit_window: opt.window, visit_confirmed_at: new Date().toISOString() }).eq("id", a.id);
-  await log(r.id, "customer", "Customer picked estimate visit", `${opt.date} ${opt.window}`);
+  await log(r.id, "customer", "Homeowner picked estimate visit", `${opt.date} ${opt.window}`);
   const s = await settings();
-  await emailOwner(`Visit time picked: request #${r.number}`, `The customer picked ${opt.date}, ${opt.window} for the estimate visit.\nLet the sub know: ${appLink(s, `/request/${r.id}`)}`);
+  await emailOwner(`Visit time picked: request #${r.number}`, `The homeowner picked ${opt.date}, ${opt.window} for the estimate visit.\nLet the sub know: ${appLink(s, `/request/${r.id}`)}`);
   return json({ ok: true });
 }
 
-// ---------- sub asks the customer a question (answered on the customer's tracker) ----------
+// ---------- sub asks the homeowner a question (answered on the homeowner's tracker) ----------
 async function subAsk(token: string, b: Record<string, unknown>) {
   const a = await getAssignment(token);
   if (!a || ["withdrawn", "declined"].includes(a.status)) return fail("This link is no longer active.", 404);
@@ -798,13 +798,13 @@ async function subAsk(token: string, b: Record<string, unknown>) {
   const line = ref && Array.isArray(a.requests.scope) ? a.requests.scope.find((x: any) => x?.id === ref) : null;
   const full = line ? `About "${str(line.title, 120)}": ${q}` : q;
   await db.from("request_questions").insert({ request_id: a.request_id, assignment_id: a.id, asked_by: "sub", question: full, scope_ref: line ? ref : null });
-  await log(a.request_id, "sub", "Sub asked the customer a question", `${a.subcontractors?.name}: ${full.slice(0, 200)}`);
+  await log(a.request_id, "sub", "Sub asked the homeowner a question", `${a.subcontractors?.name}: ${full.slice(0, 200)}`);
   const s = await settings();
-  await emailOwner(`Question for the customer: request #${a.requests.number}`, `${a.subcontractors?.name} asked:\n${full}\n\nIt's on the customer's tracker. Nudge them or answer for them: ${appLink(s, `/request/${a.request_id}`)}`);
+  await emailOwner(`Question for the homeowner: request #${a.requests.number}`, `${a.subcontractors?.name} asked:\n${full}\n\nIt's on the homeowner's tracker. Nudge them or answer for them: ${appLink(s, `/request/${a.request_id}`)}`);
   return json({ ok: true, questions: await requestQuestions(a.request_id) });
 }
 
-// ---------- customer adds info from the tracker ----------
+// ---------- homeowner adds info from the tracker ----------
 const OPEN_STAGES = ["received", "preparing", "visit", "estimate_ready", "approved", "scheduled"];
 async function trackMediaUrl(token: string, b: Record<string, unknown>) {
   const r = await getTracked(token);
@@ -828,7 +828,7 @@ async function trackSetPin(token: string, b: Record<string, unknown>) {
   if (p.lat != null && p.lng != null && crowMiles(pt, { lat: p.lat, lng: p.lng }) > 3) return fail("That spot is more than 3 miles from the address on file. If the address is wrong, please call us.");
   if (crowMiles(pt, HOME_BASE) > 60) return fail("That spot is outside our service area. Please call us.");
   await db.from("properties").update({ pin_lat: lat, pin_lng: lng, pin_note: str(b.note, 300) || null, pin_set_at: new Date().toISOString() }).eq("id", p.id);
-  await log(r.id, r.source === "tenant report" ? "tenant" : "customer", "Customer confirmed the spot on the map", str(b.note, 200));
+  await log(r.id, r.source === "tenant report" ? "tenant" : "customer", "Homeowner confirmed the spot on the map", str(b.note, 200));
   return json({ ok: true, location: { lat, lng, pinned: true, note: str(b.note, 300) || null } });
 }
 
@@ -837,7 +837,7 @@ async function trackAnswers(token: string, b: Record<string, unknown>) {
   if (!r) return fail("We couldn't find that job.", 404);
   const merged = { ...((r.answers as Record<string, string>) ?? {}), ...cleanAnswers(b.answers) };
   await db.from("requests").update({ answers: merged }).eq("id", r.id);
-  await log(r.id, "customer", "Customer answered job questions");
+  await log(r.id, "customer", "Homeowner answered job questions");
   return json({ ok: true, answers: merged });
 }
 async function trackAnswerQuestion(token: string, b: Record<string, unknown>) {
@@ -848,9 +848,9 @@ async function trackAnswerQuestion(token: string, b: Record<string, unknown>) {
   const { data: q } = await db.from("request_questions").select("id, question").eq("id", str(b.id, 60)).eq("request_id", r.id).maybeSingle();
   if (!q) return fail("Question not found.", 404);
   await db.from("request_questions").update({ answer: ans, answered_by: "customer", answered_at: new Date().toISOString() }).eq("id", q.id);
-  await log(r.id, "customer", "Customer answered a question", `${q.question.slice(0, 80)} → ${ans.slice(0, 120)}`);
+  await log(r.id, "customer", "Homeowner answered a question", `${q.question.slice(0, 80)} → ${ans.slice(0, 120)}`);
   const s = await settings();
-  await emailOwner(`Customer answered: request #${r.number}`, `Q: ${q.question}\nA: ${ans}\n\n${appLink(s, `/request/${r.id}`)}`);
+  await emailOwner(`Homeowner answered: request #${r.number}`, `Q: ${q.question}\nA: ${ans}\n\n${appLink(s, `/request/${r.id}`)}`);
   return json({ ok: true, questions: trackQuestions(await requestQuestions(r.id), r.scope) });
 }
 

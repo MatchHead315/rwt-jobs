@@ -27,7 +27,7 @@ function useLoad(fn, deps) {
   return [s, reload];
 }
 
-const PREVIEW_WHO = [[/^#\/track\//, 'the customer sees on their job tracker'], [/^#\/e\//, 'the customer sees on their estimate'], [/^#\/i\//, 'the customer sees on their invoice'],
+const PREVIEW_WHO = [[/^#\/track\//, 'the homeowner sees on their job tracker'], [/^#\/e\//, 'the homeowner sees on their estimate'], [/^#\/i\//, 'the homeowner sees on their invoice'],
   [/^#\/s\//, 'the sub sees on their pricing page'], [/^#\/w\//, 'the sub sees on their work order'], [/^#\/sub\//, 'the sub sees on their job board'], [/^#\/t\//, 'the tenant sees']];
 function PreviewBanner() {
   if (!isPreview()) return null;
@@ -64,7 +64,7 @@ export function MediaGrid({ media }) {
     <div className="photogrid">{media.map((m) => (
       <div key={m.id} className="ph">{!m.url ? <span className="small">file</span>
         : String(m.mime || '').startsWith('video/') ? <video src={m.url} controls playsInline preload="metadata" />
-          : <a href={m.url} target="_blank" rel="noreferrer"><img src={m.url} alt="Customer photo" loading="lazy" /></a>}</div>))}
+          : <a href={m.url} target="_blank" rel="noreferrer"><img src={m.url} alt="Homeowner photo" loading="lazy" /></a>}</div>))}
     </div>);
 }
 
@@ -249,11 +249,11 @@ export function SubPage({ token }) {
   return (
     <Shell title={`Job #${r.number} · for pricing`} narrow={false}>
       <div className="spread"><h1>Job #{r.number}</h1><span className="badge solid">{d.status}</span></div>
-      <p className="muted">Hi {d.sub?.name?.split(' ')[0] || 'there'}, please price this job. Your price comes to us, not the customer.</p>
+      <p className="muted">Hi {d.sub?.name?.split(' ')[0] || 'there'}, please price this job. Your price comes to us, not the homeowner.</p>
       {d.message && <div className="card soft"><strong>Note from the office:</strong><br />{d.message}</div>}
       <div className="card">
         <div className="grid2">
-          <div><label>Customer</label>{r.customer_first_name}</div>
+          <div><label>Homeowner</label>{r.customer_first_name}</div>
           <div><label>Address</label><a href={mapHref(`${r.address}, ${r.town || ''}`)} target="_blank" rel="noreferrer">{r.address}{r.town ? ', ' + r.town : ''}</a></div>
           <div><label>Type of work</label>{(r.work_types || []).join(', ') || '—'}</div>
           <div><label>Urgency</label>{r.urgency || '—'}</div>
@@ -261,8 +261,8 @@ export function SubPage({ token }) {
         <HouseFacts r={r} />
         <label>Description</label><div style={{ whiteSpace: 'pre-wrap' }}>{r.description}</div>
         {r.access_notes && (<><label>Access notes</label><div style={{ whiteSpace: 'pre-wrap' }}>{r.access_notes}</div></>)}
-        {Object.keys(r.answers || {}).length > 0 && (<><label>Customer's answers</label><AnswerList answers={r.answers} /></>)}
-        {(d.media || []).length > 0 && (<><label>Customer's photos &amp; videos ({d.media.length})</label><MediaGrid media={d.media} /></>)}
+        {Object.keys(r.answers || {}).length > 0 && (<><label>Homeowner's answers</label><AnswerList answers={r.answers} /></>)}
+        {(d.media || []).length > 0 && (<><label>Homeowner's photos &amp; videos ({d.media.length})</label><MediaGrid media={d.media} /></>)}
       </div>
 
       <SubTrip token={token} d={d} reload={reload} />
@@ -367,7 +367,7 @@ function ScopeBlock({ n, line, token, closed, rows, upd, remove, add, questions,
         <textarea value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Question about "${line.title}"`} style={{ minHeight: 70 }} />
         {err && <div className="err">{err}</div>}
         <div className="btns"><button className="btn sm" disabled={busy || q.trim().length < 2} onClick={send}>{busy ? 'Sending…' : 'Send question'}</button><button className="btn sm alt" onClick={() => setAsking(false)}>Cancel</button></div>
-        <p className="small muted" style={{ margin: '4px 0 0' }}>It goes to the customer's job tracker, tagged with this line. The office sees it too.</p>
+        <p className="small muted" style={{ margin: '4px 0 0' }}>It goes to the homeowner's job tracker, tagged with this line. The office sees it too.</p>
       </div>)}
     </div>);
 }
@@ -395,8 +395,8 @@ function SubTrip({ token, d, reload }) {
       {t && <div className="bigwhat" style={{ marginTop: 8 }}>🚗 {t.miles} mi · about {t.minutes} min each way<span className="small muted" style={{ fontWeight: 400 }}> from your start{t.source === 'estimate' ? ' (rough estimate)' : ''}</span></div>}
       {loc ? (<>
         <SpotMap lat={loc.lat} lng={loc.lng} />
-        <div className="small" style={{ marginTop: 4 }}>{loc.pinned ? <strong>✓ The customer confirmed this spot.</strong> : <span className="muted">Approximate spot from the address. The customer hasn't confirmed it yet.</span>}</div>
-        {loc.note && <div className="small"><strong>Customer note:</strong> {loc.note}</div>}
+        <div className="small" style={{ marginTop: 4 }}>{loc.pinned ? <strong>✓ The homeowner confirmed this spot.</strong> : <span className="muted">Approximate spot from the address. The homeowner hasn't confirmed it yet.</span>}</div>
+        {loc.note && <div className="small"><strong>Homeowner note:</strong> {loc.note}</div>}
       </>) : <p className="small muted">We couldn't place this address on the map yet. Use the address above.</p>}
       {!edit ? (
         <p className="small muted" style={{ marginBottom: 0 }}>Starting from: {d.home.address} · ${Number(d.home.cost_per_mile).toFixed(2)}/mile <button className="link small" onClick={() => setEdit(true)}>change</button></p>
@@ -489,8 +489,8 @@ function AskCustomer({ token, questions, closed, onChange, hint }) {
   if (closed && !qs.length) return null;
   return (
     <div className="card">
-      <h2>Ask the customer</h2>
-      <p className="small muted" style={{ marginTop: 0 }}>Need a detail before you price it? Your question shows up on the customer's job tracker. The office sees it too and will nudge them.</p>
+      <h2>Ask the homeowner</h2>
+      <p className="small muted" style={{ marginTop: 0 }}>Need a detail before you price it? Your question shows up on the homeowner's job tracker. The office sees it too and will nudge them.</p>
       {hint && <p className="small" style={{ marginTop: 0 }}>{hint}</p>}
       {qs.map((x) => (
         <div key={x.id} style={{ borderTop: '1px solid #ddd', padding: '8px 0' }}>
@@ -528,7 +528,7 @@ function SubVisitCard({ token, d, reload }) {
     <div className="card">
       {!open ? (<div className="spread"><span>Need to see it before you can price it?</span><button className="btn sm alt" onClick={() => setOpen(true)}>Request an estimate visit</button></div>) : (<>
         <h2>Request an estimate visit</h2>
-        <p className="small muted">Pick up to 3 times that work for you. The office confirms one with the customer.</p>
+        <p className="small muted">Pick up to 3 times that work for you. The office confirms one with the homeowner.</p>
         {opts.map((o, i) => (
           <div key={i} className="row" style={{ marginBottom: 6 }}>
             <div><input type="date" min={today} value={o.date} onChange={(e) => setOpts(opts.map((x, j) => (j === i ? { ...x, date: e.target.value } : x)))} /></div>
@@ -586,7 +586,7 @@ function JobPhotos({ token, d, reload }) {
     <div className="card noprint" style={{ borderColor: '#000', borderWidth: 2 }}>
       <h2>Photos</h2>
       <Group phase="before" title="Before" hint="Snap the problem before you start." />
-      <Group phase="after" title="After" hint="Required: show the finished work. These go to the office and the customer." />
+      <Group phase="after" title="After" hint="Required: show the finished work. These go to the office and the homeowner." />
       {busy && <p className="small"><strong>{busy}</strong></p>}
       {err && <div className="err">{err}</div>}
     </div>
@@ -627,14 +627,14 @@ export function SubHome({ token }) {
       </div>
       {!todo && !d.visits.length && <div className="bigcard quiet" style={{ marginTop: 20 }}>Nothing waiting on you right now. New jobs from {d.business.name} show up here.</div>}
       {d.to_price.length > 0 && <h2 className="bighead">Price these</h2>}
-      {d.to_price.map((x) => <Card key={x.token} href={`#/s/${x.token}`} x={x} what={(d.answered || []).includes(x.token) ? 'Customer answered your question' : /emergency/i.test(x.urgency || '') ? 'Urgent — needs a price' : 'Needs your price'} btn="Price it" />)}
+      {d.to_price.map((x) => <Card key={x.token} href={`#/s/${x.token}`} x={x} what={(d.answered || []).includes(x.token) ? 'Homeowner answered your question' : /emergency/i.test(x.urgency || '') ? 'Urgent — needs a price' : 'Needs your price'} btn="Price it" />)}
       {d.visits.length > 0 && <h2 className="bighead">Estimate visits</h2>}
       {d.visits.map((x) => <Card key={x.token} href={`#/s/${x.token}`} x={x}
         what={x.status === 'confirmed' ? `Visit: ${fmtVisit(x.date, x.window)}` : 'Visit time being confirmed'} btn={x.status === 'confirmed' ? 'Open' : null} quiet={x.status !== 'confirmed'} />)}
       {d.jobs.length > 0 && <h2 className="bighead">Your jobs</h2>}
       {d.jobs.map((x) => <Card key={x.token} href={`#/w/${x.token}`} x={x} what={x.status === 'in_progress' ? 'In progress' : x.start ? fmtDateTime(x.start) : 'Date to be set'} btn="Work order" />)}
       {d.priced.length > 0 && <h2 className="bighead">Waiting on the office</h2>}
-      {d.priced.map((x) => <Card key={x.token} href={`#/s/${x.token}`} x={x} what="Price sent — waiting on the customer" quiet />)}
+      {d.priced.map((x) => <Card key={x.token} href={`#/s/${x.token}`} x={x} what="Price sent — waiting on the homeowner" quiet />)}
       {(d.payouts || []).length > 0 && <h2 className="bighead">Payments</h2>}
       {(d.payouts || []).map((x) => <Card key={'p' + x.token} href={`#/w/${x.token}`} x={x} quiet={x.status === 'paid'}
         what={`${x.amount != null ? fmt$(x.amount) + ' · ' : ''}${x.status === 'paid' ? `Paid ${fmtDate(x.paid_at)}${x.method ? ' (' + x.method + ')' : ''}` : PAYOUT_LABEL[x.status]}`} />)}
@@ -646,7 +646,7 @@ export function SubHome({ token }) {
   );
 }
 
-// ================= Customer job tracker =================
+// ================= Homeowner job tracker =================
 const TRACK_STEPS = [
   ['received', 'Request received'], ['preparing', 'Preparing your estimate'], ['estimate_ready', 'Estimate ready'],
   ['approved', 'Approved'], ['scheduled', 'Scheduled'], ['complete', 'Work complete'], ['paid', 'Paid'],
@@ -955,7 +955,7 @@ function SignaturePad({ onChange }) {
   return (<div><canvas ref={ref} className="sigpad" /><div className="spread small"><span className="muted">Sign above with your finger or mouse</span><button type="button" className="link" onClick={clear}>Clear</button></div></div>);
 }
 
-// ================= Customer estimate page =================
+// ================= Homeowner estimate page =================
 const WINDOWS = ['Morning', 'Afternoon', 'Evening', 'Any time'];
 
 function EstimateDoc({ d }) {
@@ -1149,10 +1149,10 @@ export function WorkOrderPage({ token }) {
         <div className="grid2">
           <div><label>Scheduled</label><strong>{fmtDateTime(j.scheduled_start) || 'TBD'}</strong>{j.scheduled_end ? <div className="small muted">until {fmtDateTime(j.scheduled_end)}</div> : null}</div>
           <div><label>Assigned to</label>{d.sub?.name || '—'}</div>
-          <div><label>Customer</label>{d.customer?.name}<br /><a href={telHref(d.customer?.phone)}>{d.customer?.phone}</a></div>
+          <div><label>Homeowner</label>{d.customer?.name}<br /><a href={telHref(d.customer?.phone)}>{d.customer?.phone}</a></div>
           <div><label>Address</label><a href={d.location ? navUrl(d.location.lat, d.location.lng) : mapHref(addr)} target="_blank" rel="noreferrer">{addr}</a></div>
         </div>
-        {d.location?.pinned && (<div className="noprint"><label>Customer's spot</label><SpotMap lat={d.location.lat} lng={d.location.lng} height={200} />
+        {d.location?.pinned && (<div className="noprint"><label>Homeowner's spot</label><SpotMap lat={d.location.lat} lng={d.location.lng} height={200} />
           {d.location.note && <div className="small"><strong>Note:</strong> {d.location.note}</div>}
           <div className="btns"><a className="btn sm" href={navUrl(d.location.lat, d.location.lng)} target="_blank" rel="noreferrer">Navigate →</a></div></div>)}
         {p.access_notes && <><label>Access notes</label><div style={{ whiteSpace: 'pre-wrap' }}>{p.access_notes}</div></>}

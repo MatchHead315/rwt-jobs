@@ -1,4 +1,4 @@
-// Customer + realtor portal. Everything goes through security-definer database
+// Homeowner + realtor portal. Everything goes through security-definer database
 // functions, so a signed-in person only ever sees their own homes, and never
 // owner costs or markup.
 import React, { useEffect, useMemo, useState } from 'react';
@@ -77,7 +77,7 @@ function PortalLogin() {
   return (
     <Frame>
       <div className="narrow">
-        <h1>{invite ? 'Welcome — set up your realtor account' : 'Customer & realtor sign in'}</h1>
+        <h1>{invite ? 'Welcome — set up your realtor account' : 'Homeowner & realtor sign in'}</h1>
         {invite && <div className="ok">You've been invited by Running With Tools. Sign in with Google or create a password using <strong>{invite.email || 'the email we invited'}</strong> and your account is approved right away.</div>}
         <p className="muted">See past work, keep your home's details in one place, set up maintenance, and request new jobs. Realtors can upload inspection reports for a fast repair estimate. Landlords and property managers can keep every rental in one account and give tenants a link to report problems.</p>
         <button className="btn" style={{ width: '100%', margin: '8px 0 14px' }} onClick={async () => {
@@ -127,7 +127,7 @@ function Onboard({ session, onDone }) {
         <p className="muted">Signed in as {session.user.email}. Tell us a little about you.</p>
         <label>I am a…</label>
         <div className="chips">
-          {[['customer', 'Homeowner / customer'], ['landlord', 'Landlord / property manager'], ['realtor', 'Realtor']].map(([k, l]) => (
+          {[['customer', 'Homeowner'], ['landlord', 'Landlord / property manager'], ['realtor', 'Realtor']].map(([k, l]) => (
             <span key={k} className={'chip' + (f.role === k ? ' on' : '')} onClick={() => setF((x) => ({ ...x, role: k }))}>{l}</span>))}
         </div>
         <div className="row"><div><label>Full name</label><input required value={f.name} onChange={set('name')} /></div>
@@ -325,7 +325,7 @@ function ProfilePage({ profile, onSaved }) {
     <div className="narrow">
       <h1>Profile</h1>
       <form className="card" onSubmit={save}>
-        <div className="small muted">Email: {profile.email} · {profile.role === 'realtor' ? 'Realtor' : profile.role === 'landlord' ? 'Landlord / property manager' : 'Customer'}</div>
+        <div className="small muted">Email: {profile.email} · {profile.role === 'realtor' ? 'Realtor' : profile.role === 'landlord' ? 'Landlord / property manager' : 'Homeowner'}</div>
         <div className="row"><div><label>Full name</label><input value={f.name} onChange={set('name')} /></div><div><label>Mobile phone</label><input value={f.phone} onChange={set('phone')} /></div></div>
         {profile.role === 'landlord' && <><label>Company</label><input value={f.brokerage} onChange={set('brokerage')} /></>}
         {profile.role === 'realtor' && <div className="row"><div><label>Brokerage</label><input value={f.brokerage} onChange={set('brokerage')} /></div><div><label>License #</label><input value={f.license} onChange={set('license')} /></div></div>}

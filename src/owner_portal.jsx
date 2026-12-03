@@ -111,7 +111,7 @@ export function People() {
         {landlords.length ? <table><thead><tr><th>Name</th><th>Company</th><th className="hide-sm">Contact</th><th className="hide-sm">Joined</th></tr></thead>
           <tbody>{landlords.map((p) => <tr key={p.user_id}><td>{p.full_name}</td><td>{p.brokerage}</td><td className="hide-sm small">{p.email}<br />{p.phone}</td><td className="hide-sm small">{fmtDate(p.created_at)}</td></tr>)}</tbody></table>
           : <p className="small muted">None yet. Landlords sign up at the portal and choose "Landlord / property manager" (no approval needed).</p>}
-        <h2 style={{ marginTop: 24 }}>Customer accounts ({customers.length})</h2>
+        <h2 style={{ marginTop: 24 }}>Homeowner accounts ({customers.length})</h2>
         <table><thead><tr><th>Name</th><th>Email</th><th className="hide-sm">Phone</th><th className="hide-sm">Joined</th></tr></thead>
           <tbody>{customers.map((p) => <tr key={p.user_id}><td>{p.full_name}</td><td className="small">{p.email}</td><td className="hide-sm">{p.phone}</td><td className="hide-sm small">{fmtDate(p.created_at)}</td></tr>)}</tbody></table>
       </>)}
@@ -131,7 +131,7 @@ export function Inspections() {
   return (
     <Page>
       <h1>Inspections</h1>
-      <p className="muted small">Inspection reports uploaded by realtors and customers. The AI drafts a work order with labor and materials; you review it and turn it into an estimate.</p>
+      <p className="muted small">Inspection reports uploaded by realtors and homeowners. The AI drafts a work order with labor and materials; you review it and turn it into an estimate.</p>
       {err && <div className="err">{err}</div>}
       {!rows ? <p>Loading…</p> : !rows.length ? <p className="muted">None yet.</p> : (
         <div className="list">{rows.map((r) => {

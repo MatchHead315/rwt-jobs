@@ -120,7 +120,7 @@ export function Login() {
             {err && <div className="err">{err}</div>}
             <div className="btns"><button className="btn" disabled={busy}>{mode === 'password' ? 'Sign in' : 'Email me a sign-in link'}</button></div>
           </form>)}
-        <p className="small muted" style={{ marginTop: 30 }}>Customers and realtors: <a href="#/portal">sign in to your portal here</a>, or <a href="#/quote">request a quote</a>.</p>
+        <p className="small muted" style={{ marginTop: 30 }}>Homeowners and realtors: <a href="#/portal">sign in to your portal here</a>, or <a href="#/quote">request a quote</a>.</p>
       </div>
     </>
   );
@@ -238,7 +238,7 @@ export function Dashboard() {
               </a>))}</div>)}
         </div>)}
       </>)}
-      <p className="small muted" style={{ marginTop: 30 }}>Customer quote form: <a href="#/quote">{link('/quote')}</a></p>
+      <p className="small muted" style={{ marginTop: 30 }}>Homeowner quote form: <a href="#/quote">{link('/quote')}</a></p>
     </Page>
   );
 }
@@ -260,11 +260,11 @@ function buildBoard(rows) {
       case 'new': doNow.push({ r, what: 'New request — look it over', btn: 'Review' }); break;
       case 'assigned':
         if (visitReq) doNow.push({ r, what: `${sub(visitReq)} wants to see it — pick a visit time`, btn: 'Set visit' });
-        else if (visitPick) waiting.push({ r, what: 'Customer picking an estimate visit time' });
+        else if (visitPick) waiting.push({ r, what: 'Homeowner picking an estimate visit time' });
         else waiting.push({ r, what: `Waiting on ${asg.map(sub).join(', ') || 'a sub'} for a price` });
         break;
       case 'priced': doNow.push({ r, what: 'Price is in — send the estimate', btn: 'Send estimate' }); break;
-      case 'estimate_sent': waiting.push({ r, what: 'Customer reviewing the estimate' }); break;
+      case 'estimate_sent': waiting.push({ r, what: 'Homeowner reviewing the estimate' }); break;
       case 'approved': doNow.push({ r, what: 'Signed! Schedule the job', btn: 'Schedule' }); break;
       case 'completed': doNow.push({ r, what: 'Work done — send the invoice', btn: 'Invoice' }); break;
       case 'invoiced': if (unpaid > 0) waiting.push({ r, what: `Waiting on payment — ${fmt$(unpaid)}` }); break;
@@ -279,7 +279,7 @@ function buildBoard(rows) {
     const openQ = (r.request_questions || []).filter((x) => !x.answer);
     if (openQ.length && !['cancelled', 'closed', 'paid'].includes(r.status)) {
       const a = (r.assignments || []).find((x) => x.id === openQ[0].assignment_id);
-      doNow.push({ r, what: `${sub(a)} has ${openQ.length > 1 ? openQ.length + ' questions' : 'a question'} for ${r.customers?.name?.split(' ')[0] || 'the customer'} — nudge them`, btn: 'Nudge' });
+      doNow.push({ r, what: `${sub(a)} has ${openQ.length > 1 ? openQ.length + ' questions' : 'a question'} for ${r.customers?.name?.split(' ')[0] || 'the homeowner'} — nudge them`, btn: 'Nudge' });
     }
     for (const j of r.jobs || []) {
       if (j.payout_status === 'submitted') doNow.push({ r, what: `Photos in — release ${j.subcontractors?.name || 'the sub'}'s pay${j.sub_amount != null ? ' (' + fmt$(j.sub_amount) + ')' : ''}`, btn: 'Check photos' });
@@ -360,7 +360,7 @@ export function NewRequest() {
     <Page>
       <h1>New request</h1>
       <form onSubmit={save} className="card">
-        <div className="row"><div><label>Customer name</label><input required value={f.name} onChange={set('name')} /></div>
+        <div className="row"><div><label>Homeowner name</label><input required value={f.name} onChange={set('name')} /></div>
           <div><label>Phone</label><input required value={f.phone} onChange={set('phone')} /></div>
           <div><label>Email</label><input type="email" value={f.email} onChange={set('email')} /></div></div>
         <AddressBlock required label="Address" value={f}
@@ -444,7 +444,7 @@ export function RequestDetail({ id }) {
       <JobsSection req={req} subs={subs} settings={settings} reload={load} />
       <InvoicesSection req={req} settings={settings} reload={load} />
       <details className="card"><summary><h2 style={{ display: 'inline' }}>Activity ({req.activity.length})</h2></summary>
-        <div className="timeline">{req.activity.map((a) => <div key={a.id}><strong>{a.event}</strong> <span className="muted">· {a.actor} · {fmtDateTime(a.created_at)}</span>{a.detail ? <div className="muted">{a.detail}</div> : null}</div>)}</div>
+        <div className="timeline">{req.activity.map((a) => <div key={a.id}><strong>{hw(a.event)}</strong> <span className="muted">· {hw(a.actor)} · {fmtDateTime(a.created_at)}</span>{a.detail ? <div className="muted">{hw(a.detail)}</div> : null}</div>)}</div>
       </details>
       <DeleteJob req={req} />
       <PhoneActions req={req} c={c} p={p} />
@@ -488,7 +488,7 @@ function ScopeEditor({ req, reload }) {
     <div className="card" id="step-scope">
       <div className="spread"><h2 style={{ margin: 0 }}>Scope of work <span className="small muted" style={{ fontWeight: 400 }}>({lines.length} line{lines.length === 1 ? '' : 's'})</span></h2>
         {dirty && <button className="btn sm" onClick={save}>Save scope</button>}</div>
-      <p className="small muted">Each line shows up on the sub's pricing link with a labor line ready to price and its own "Ask about this line" button. Customers never see sub prices.</p>
+      <p className="small muted">Each line shows up on the sub's pricing link with a labor line ready to price and its own "Ask about this line" button. Homeowners never see sub prices.</p>
       {lines.map((l, i) => (
         <div key={l.id || i} className="scopeblock" style={{ borderWidth: 1 }}>
           <div className="row" style={{ alignItems: 'center' }}>
@@ -523,7 +523,7 @@ function nextStep(req) {
     case 'new': return (req.scope || []).length ? { label: 'Send to a sub', to: 'step-sub' } : { label: 'Write the scope', to: 'step-scope' };
     case 'assigned': return (req.assignments || []).some((a) => a.visit_status === 'requested') ? { label: 'Set visit time', to: 'step-sub' } : open ? { label: 'Answer sub question', to: 'top' } : { label: 'Waiting on sub', to: 'step-sub', quiet: true };
     case 'priced': return { label: 'Send the estimate', to: 'step-est' };
-    case 'estimate_sent': return { label: 'Waiting on customer', to: 'step-est', quiet: true };
+    case 'estimate_sent': return { label: 'Waiting on homeowner', to: 'step-est', quiet: true };
     case 'approved': return { label: 'Schedule the job', to: 'step-job' };
     case 'scheduled': case 'in_progress': return { label: 'Work order', to: 'step-job', quiet: true };
     case 'completed': return { label: 'Send the invoice', to: 'step-inv' };
@@ -558,7 +558,7 @@ function DeleteJob({ req }) {
     req.jobs?.length && `${req.jobs.length} work order${req.jobs.length > 1 ? 's' : ''} and photos`,
     req.invoices?.length && `${req.invoices.length} invoice${req.invoices.length > 1 ? 's' : ''}`,
     paid > 0 && `${fmt$(paid)} in recorded payments`,
-    'customer photos, questions and the activity log',
+    'homeowner photos, questions and the activity log',
   ].filter(Boolean);
   const del = async () => {
     setErr(''); setBusy(true);
@@ -573,8 +573,8 @@ function DeleteJob({ req }) {
   return (
     <div className="card noprint" style={{ borderColor: '#b00020', borderWidth: 2 }}>
       <h2>Delete job #{req.number}?</h2>
-      <p>This permanently removes the job and: {parts.join(', ')}. Links sent to the customer and sub stop working. This can't be undone.</p>
-      <p className="small muted">The customer, their address and home records stay. To keep a record instead, set the status to Cancelled.</p>
+      <p>This permanently removes the job and: {parts.join(', ')}. Links sent to the homeowner and sub stop working. This can't be undone.</p>
+      <p className="small muted">The homeowner, their address and home records stay. To keep a record instead, set the status to Cancelled.</p>
       {(paid > 0 || signed) && <div className="err">This job has {paid > 0 ? 'payments recorded' : 'a signed estimate'}. You'll lose that record. Consider Cancelled instead.</div>}
       <label>Type the job number ({req.number}) to confirm</label>
       <input value={typed} onChange={(e) => setTyped(e.target.value)} inputMode="numeric" style={{ maxWidth: 160 }} />
@@ -594,7 +594,7 @@ function JobSpot({ req, c, p, settings }) {
   return (<>
     <label>Location</label>
     <div className="small">
-      {p.pin_lat != null ? <strong>✓ Customer confirmed the spot</strong> : pt ? <span className="muted">Approximate, from the address</span> : <span className="muted">Not on the map yet. It's placed when a sub or the customer opens their link.</span>}
+      {p.pin_lat != null ? <strong>✓ Homeowner confirmed the spot</strong> : pt ? <span className="muted">Approximate, from the address</span> : <span className="muted">Not on the map yet. It's placed when a sub or the homeowner opens their link.</span>}
       {pt && <> · <a href={navUrl(pt.lat, pt.lng)} target="_blank" rel="noreferrer">Navigate</a> · <button className="link small" onClick={() => setShow(!show)}>{show ? 'hide map' : 'show map'}</button></>}
       {p.pin_lat == null && url && c.phone && <> · <a href={smsHref(c.phone, ask)}>Ask them to drop a pin</a></>}
     </div>
@@ -603,7 +603,7 @@ function JobSpot({ req, c, p, settings }) {
   </>);
 }
 
-// Photos, job-type answers and sub questions that came in from the customer.
+// Photos, job-type answers and sub questions that came in from the homeowner.
 function CustomerInfo({ req, c, settings, reload }) {
   const [media, setMedia] = useState([]);
   const [editing, setEditing] = useState(false);
@@ -626,7 +626,7 @@ function CustomerInfo({ req, c, settings, reload }) {
     const a = (reply[x.id] || '').trim();
     if (!a) return;
     await sb.from('request_questions').update({ answer: a, answered_by: 'office', answered_at: new Date().toISOString() }).eq('id', x.id);
-    await logActivity(req.id, 'Office answered a question for the customer', `${x.question.slice(0, 80)} → ${a.slice(0, 120)}`);
+    await logActivity(req.id, 'Office answered a question for the homeowner', `${x.question.slice(0, 80)} → ${a.slice(0, 120)}`);
     reload();
   };
   const saveAnswers = async () => {
@@ -637,11 +637,11 @@ function CustomerInfo({ req, c, settings, reload }) {
   const hasAnswers = Object.values(req.answers || {}).some(Boolean);
   return (<>
     <label>Job questions {!editing && <button className="link small" onClick={() => { setAnswers(req.answers || {}); setEditing(true); }}>{hasAnswers ? 'edit' : 'fill in (phone/website requests)'}</button>}</label>
-    {!editing ? (hasAnswers ? <AnswerList answers={req.answers} /> : <div className="small muted">No answers yet. The customer can answer from their tracker.</div>) : (<>
+    {!editing ? (hasAnswers ? <AnswerList answers={req.answers} /> : <div className="small muted">No answers yet. The homeowner can answer from their tracker.</div>) : (<>
       <QuestionBlock sets={questionsFor(req.work_types, req.description)} answers={answers} onChange={setAnswers} />
       <div className="btns"><button className="btn sm" onClick={saveAnswers}>Save answers</button><button className="btn sm alt" onClick={() => setEditing(false)}>Cancel</button></div>
     </>)}
-    <label>Customer photos &amp; videos ({media.length})</label>
+    <label>Homeowner photos &amp; videos ({media.length})</label>
     {media.length ? <MediaGrid media={media} /> : <div className="small muted">None yet. They can add them from their tracker link.</div>}
     {qs.length > 0 && (<>
       <label>Questions from the sub {open.length > 0 && <span className="badge urgent">{open.length} waiting</span>}</label>
@@ -667,7 +667,7 @@ function TrackerBox({ req, c, settings }) {
   const stage = visiting ? 'visit' : { new: 'received', assigned: 'preparing', priced: 'preparing', estimate_sent: 'estimate_ready', approved: 'approved', scheduled: 'scheduled', in_progress: 'in_progress', completed: 'complete', invoiced: 'complete', paid: 'paid', closed: 'paid', cancelled: 'cancelled' }[req.status];
   const text = `Hi ${first(c.name)}, it's ${settings.business_name}. You can follow your job #${req.number} here anytime: ${url}`;
   return (<>
-    <label>Customer job tracker</label>
+    <label>Homeowner job tracker</label>
     <div className="small">They see: <strong>{CUSTOMER_STAGE[stage]}</strong>
       {' '}<button className="link small" onClick={() => setOpen(!open)}>{open ? 'hide link' : 'send tracker link'}</button></div>
     {open && <SendBox url={url} phone={c.phone} email={c.email} smsText={text} subject={`Your job #${req.number} with ${settings.business_name}`} />}
@@ -711,7 +711,7 @@ function PartsSection({ req, property, reload }) {
               <button className="btn sm alt" disabled={has(g.label)} onClick={() => add({ item: g.label, model: [g.brand, g.model || g.detail].filter(Boolean).join(' ') })}>{has(g.label) ? 'Added' : '+ List'}</button>
             </span>
           </div>))}
-      </>) : <p className="small muted">No appliance, filter or paint details on file match this job yet. Add model numbers in the home profile (or ask the customer to add them in their portal) and matches show up here.</p>}
+      </>) : <p className="small muted">No appliance, filter or paint details on file match this job yet. Add model numbers in the home profile (or ask the homeowner to add them in their portal) and matches show up here.</p>}
       <h3 style={{ marginTop: 14 }}>Parts list</h3>
       {list.length ? (<table className="items"><tbody>{list.map((x, k) => (
         <tr key={k}>
@@ -757,7 +757,7 @@ function HomeProfile({ property, reload }) {
   );
 }
 
-// Open the customer's and sub's pages exactly as they see them (preview mode: read-only, nothing marked seen)
+// Open the homeowner's and sub's pages exactly as they see them (preview mode: read-only, nothing marked seen)
 function ViewAs({ req }) {
   const pv = (path) => `${appBase()}#${path}?preview=1`;
   const cust = [], sub = [];
@@ -778,9 +778,9 @@ function ViewAs({ req }) {
         : <div className="small muted">{none}</div>}</div>);
   return (
     <details className="card noprint">
-      <summary><strong>See what they see</strong> <span className="small muted">open the customer's and sub's pages exactly as they look</span></summary>
+      <summary><strong>See what they see</strong> <span className="small muted">open the homeowner's and sub's pages exactly as they look</span></summary>
       <p className="small muted" style={{ margin: '8px 0 0' }}>Opens in a new tab, read-only. Nothing is marked as seen, and their buttons are turned off. Drafts show too, so you can check before sending.</p>
-      <Row label={tenant ? 'Tenant / landlord' : 'Customer'} list={cust} none="Nothing to show yet." />
+      <Row label={tenant ? 'Tenant / landlord' : 'Homeowner'} list={cust} none="Nothing to show yet." />
       <Row label="Sub" list={sub} none="No sub on this job yet." />
     </details>);
 }
@@ -861,7 +861,7 @@ function SubsSection({ req, subs, settings, reload }) {
         <div style={{ marginTop: 12 }}>
           <div className="row">
             <div><label>Send to</label><select value={subId} onChange={(e) => setSubId(e.target.value)}><option value="">Choose a sub…</option>{[...subs].map((s) => ({ s, mi: crowMiles(s.home_lat != null ? { lat: s.home_lat, lng: s.home_lng } : null, spot) })).sort((x, y) => (x.mi ?? 1e9) - (y.mi ?? 1e9)).map(({ s, mi }) => <option key={s.id} value={s.id}>{s.name}{s.trades ? ` (${s.trades})` : ''}{mi != null ? ` · ~${Math.round(mi * 1.25)} mi away` : ''}</option>)}</select></div>
-            <div style={{ flex: '2 1 260px' }}><label>Note to the sub (optional)</label><input value={msg} onChange={(e) => setMsg(e.target.value)} placeholder="e.g. Customer is home after 3pm" /></div>
+            <div style={{ flex: '2 1 260px' }}><label>Note to the sub (optional)</label><input value={msg} onChange={(e) => setMsg(e.target.value)} placeholder="e.g. Homeowner is home after 3pm" /></div>
           </div>
           <div className="btns">
             {picked?.phone && <button className="btn" disabled={busy} onClick={() => assign('text')}>Text it to {first(picked.name)} →</button>}
@@ -892,7 +892,7 @@ function VisitBox({ a, req, settings, reload }) {
       {a.visit_status === 'requested' && (<>
         <div className="small">{s.name} wants to see the job before pricing. Their open times:{a.visit_note ? ` (${a.visit_note})` : ''}</div>
         <div className="btns">{opts.map((o, k) => <button key={k} className="btn sm" onClick={() => confirm(o)}>Confirm {fmtVisit(o.date, o.window)}</button>)}</div>
-        <div className="btns"><button className="btn sm alt" onClick={() => set({ visit_status: 'customer_choosing' }, 'Visit times sent to customer')}>Let the customer pick (on their tracker)</button></div>
+        <div className="btns"><button className="btn sm alt" onClick={() => set({ visit_status: 'customer_choosing' }, 'Visit times sent to customer')}>Let the homeowner pick (on their tracker)</button></div>
       </>)}
       {a.visit_status === 'customer_choosing' && (<>
         <div className="small">Waiting for {first(c.name)} to pick one of: {opts.map((o) => fmtVisit(o.date, o.window)).join(' · ')}</div>
@@ -935,7 +935,7 @@ function EstimatesSection({ req, settings, reload }) {
   };
   return (
     <div className="card" id="step-est">
-      <h2>2 · Estimate to customer</h2>
+      <h2>2 · Estimate to homeowner</h2>
       {req.estimates.map((e) => <EstimateEditor key={e.id} est={e} req={req} settings={settings} reload={reload} />)}
       {!req.estimates.some((e) => ['draft', 'sent', 'viewed', 'signed'].includes(e.status)) && (
         <div className="btns">
@@ -987,7 +987,7 @@ function EstimateEditor({ est, req, settings, reload }) {
     setBusy(false);
   };
   const voidIt = async () => {
-    if (!window.confirm('Void this estimate? The customer link will stop working.')) return;
+    if (!window.confirm('Void this estimate? The homeowner link will stop working.')) return;
     await sb.from('estimates').update({ status: 'void' }).eq('id', est.id);
     await logActivity(req.id, 'Estimate voided', `#${est.number}`); reload();
   };
@@ -1028,18 +1028,18 @@ function EstimateEditor({ est, req, settings, reload }) {
           <div className="muted"><span>Your profit</span><span>{fmt$(profit)}{t.subtotal > 0 ? ` (${Math.round((profit / t.subtotal) * 100)}%)` : ''}</span></div>
           <div><span>Subtotal</span><span>{fmt$(t.subtotal)}</span></div>
           {t.tax > 0 && <div><span>Tax</span><span>{fmt$(t.tax)}</span></div>}
-          <div className="grand"><span>Customer total</span><span>{fmt$(t.total)}</span></div>
+          <div className="grand"><span>Homeowner total</span><span>{fmt$(t.total)}</span></div>
         </div>
-        <label>Scope of work (customer sees this)</label>
+        <label>Scope of work (homeowner sees this)</label>
         <textarea disabled={locked} value={f.scope_text || ''} onChange={(e) => setF((x) => ({ ...x, scope_text: e.target.value }))} />
         <button className="link small" onClick={() => setShowAgreement((v) => !v)}>{showAgreement ? 'Hide agreement' : 'View / edit agreement for this estimate'}</button>
         {showAgreement && <textarea disabled={locked} style={{ minHeight: 260, fontSize: '.85rem' }} value={f.agreement_text || ''} onChange={(e) => setF((x) => ({ ...x, agreement_text: e.target.value }))} />}
         {msg && <div className="small" style={{ marginTop: 6 }}>{msg}</div>}
         <div className="btns">
           {!locked && <button className="btn sm alt" disabled={busy} onClick={doSave}>Save draft</button>}
-          {!locked && <button className="btn sm" disabled={busy} onClick={send}>Send to customer</button>}
+          {!locked && <button className="btn sm" disabled={busy} onClick={send}>Send to homeowner</button>}
           {['sent', 'viewed', 'declined'].includes(est.status) && <button className="btn sm danger" onClick={voidIt}>Void</button>}
-          <a className="btn sm alt" href={url} target="_blank" rel="noreferrer">{locked ? 'View customer page' : 'Preview'}</a>
+          <a className="btn sm alt" href={url} target="_blank" rel="noreferrer">{locked ? 'View homeowner page' : 'Preview'}</a>
         </div>
         {locked && est.status !== 'signed' && est.status !== 'declined' && <SendBox url={url} phone={c.phone} email={c.email} smsText={text} subject={`Your estimate from ${settings.business_name}`} />}
         <div className="small muted">{est.sent_at && `Sent ${fmtDateTime(est.sent_at)}`}{est.viewed_at && ` · Opened ${fmtDateTime(est.viewed_at)}`}</div>
@@ -1082,10 +1082,10 @@ function JobsSection({ req, subs, settings, reload }) {
     <div className="card" id="step-job">
       <h2>3 · Schedule &amp; work order</h2>
       {proposals.length > 0 && !active.length && (<>
-        <p>Customer suggested:</p>
+        <p>Homeowner suggested:</p>
         <div className="btns">{proposals.map((p) => <button key={p.id} className="btn sm alt" onClick={() => pick(p)}>{fmtDate(p.proposed_date)} · {p.window_label}</button>)}
           <button className="btn sm alt" onClick={() => pick(null)}>Other time</button></div>
-        {proposals[0]?.note && <p className="small muted">Customer note: {proposals[0].note}</p>}
+        {proposals[0]?.note && <p className="small muted">Homeowner note: {proposals[0].note}</p>}
       </>)}
       {!proposals.length && !active.length && <div className="btns"><button className="btn sm" onClick={() => pick(null)}>Schedule job</button></div>}
       {f && (
@@ -1109,8 +1109,8 @@ function JobsSection({ req, subs, settings, reload }) {
           <div key={j.id} style={{ borderTop: '1px solid #ddd', paddingTop: 10, marginTop: 10 }}>
             <div className="spread"><strong>{when}{j.subcontractors ? ` · ${j.subcontractors.name}` : ' · You'}</strong><span className="badge">{j.status.replace('_', ' ')}</span></div>
             {j.status !== 'cancelled' && (<>
-              <p className="small" style={{ margin: '8px 0 0' }}><strong>Confirm with the customer:</strong></p>
-              <div className="btns">{c.phone && <a className="btn sm" href={smsHref(c.phone, custText)}>Text customer</a>}{c.email && <a className="btn sm alt" href={mailHref(c.email, `You're scheduled: ${when}`, custText)}>Email customer</a>}</div>
+              <p className="small" style={{ margin: '8px 0 0' }}><strong>Confirm with the homeowner:</strong></p>
+              <div className="btns">{c.phone && <a className="btn sm" href={smsHref(c.phone, custText)}>Text homeowner</a>}{c.email && <a className="btn sm alt" href={mailHref(c.email, `You're scheduled: ${when}`, custText)}>Email homeowner</a>}</div>
               <p className="small" style={{ margin: '8px 0 0' }}><strong>Work order for {j.subcontractors?.name || 'you'}:</strong>{j.sub_id && (j.subcontractors?.email
                 ? <span className="muted"> emailed automatically to {j.subcontractors.email} when scheduled or rescheduled. Text it too if you like:</span>
                 : <span className="muted"> add an email for this sub on the Subs page and work orders will email automatically.</span>)}</p>
@@ -1276,7 +1276,7 @@ function InvoiceEditor({ inv, req, settings, reload }) {
           {!locked && <button className="btn sm alt" disabled={busy} onClick={async () => { setBusy(true); await save(); setBusy(false); reload(); }}>Save draft</button>}
           {!locked && <button className="btn sm" disabled={busy} onClick={send}>Send invoice</button>}
           {inv.status !== 'paid' && <button className="btn sm danger" onClick={async () => { if (window.confirm('Void this invoice?')) { await sb.from('invoices').update({ status: 'void' }).eq('id', inv.id); reload(); } }}>Void</button>}
-          {locked && <a className="btn sm alt" href={url} target="_blank" rel="noreferrer">View customer page</a>}
+          {locked && <a className="btn sm alt" href={url} target="_blank" rel="noreferrer">View homeowner page</a>}
         </div>
         {locked && balance > 0 && <SendBox url={url} phone={c.phone} email={c.email} smsText={text} subject={`Invoice #${inv.number} from ${settings.business_name}`} />}
         {inv.payments.length > 0 && <div className="small">{inv.payments.map((p) => <div key={p.id}>{fmtDate(p.paid_at)} · {fmt$(p.amount)} · {p.method}{p.note ? ` · ${p.note}` : ''}</div>)}</div>}
@@ -1298,7 +1298,18 @@ export function Subs() {
   const [list, setList] = useState(null);
   const [f, setF] = useState(null);
   const [err, setErr] = useState('');
+  const [showRemoved, setShowRemoved] = useState(false);
   const load = async () => setList(await q(sb.from('subcontractors').select('*').order('active', { ascending: false }).order('name')));
+  const remove = async (s) => {
+    if (!window.confirm(`Delete ${s.name}? They come off your sub list and their links stop working.`)) return;
+    try {
+      const { data, error } = await sb.rpc('remove_subcontractor', { sid: s.id });
+      if (error) throw error;
+      setF(null); await load();
+      if (data === 'removed') setErr(`${s.name} is off your list. Their past jobs and pay records are kept, so you can bring them back under "Show deleted subs".`);
+    } catch (x) { setErr(x.message); }
+  };
+  const restore = async (s) => { try { const { error } = await sb.rpc('restore_subcontractor', { sid: s.id }); if (error) throw error; load(); } catch (x) { setErr(x.message); } };
   useEffect(() => { load().catch((e) => setErr(e.message)); }, []);
   const save = async (e) => {
     e.preventDefault(); setErr('');
@@ -1324,15 +1335,16 @@ export function Subs() {
           <label>Trades</label><input value={f.trades || ''} onChange={set('trades')} placeholder="Plumbing, drywall" />
           <div className="row"><div style={{ flex: '3 1 240px' }}><label>Starts from (home or shop address)</label><input value={f.home_address || ''} onChange={set('home_address')} placeholder="123 Main St, Gastonia, NC 28052" /></div>
             <div style={{ flex: '1 1 110px' }}><label>Cost per mile</label><input type="number" step="0.01" min="0" max="5" value={f.cost_per_mile ?? 0.7} onChange={set('cost_per_mile')} /></div></div>
-          <p className="small muted" style={{ margin: 0 }}>Used for drive time and fuel cost on the sub's job links. The sub can also set it themselves. Never shown to customers.</p>
+          <p className="small muted" style={{ margin: 0 }}>Used for drive time and fuel cost on the sub's job links. The sub can also set it themselves. Never shown to homeowners.</p>
           <div className="row"><div><label>SC registration / license #</label><input value={f.sc_registration || ''} onChange={set('sc_registration')} /></div><div><label>Insurance expires</label><input type="date" value={f.insurance_expires || ''} onChange={set('insurance_expires')} /></div></div>
           <label>Notes</label><textarea value={f.notes || ''} onChange={set('notes')} />
           <label className="check"><input type="checkbox" checked={!!f.active} onChange={set('active')} />Active</label>
-          <div className="btns"><button className="btn sm">Save</button><button type="button" className="btn sm alt" onClick={() => setF(null)}>Cancel</button></div>
+          <div className="btns"><button className="btn sm">Save</button><button type="button" className="btn sm alt" onClick={() => setF(null)}>Cancel</button>
+            {f.id && <button type="button" className="link" style={{ marginLeft: 'auto', color: '#b00020' }} onClick={() => remove(f)}>Delete sub</button>}</div>
         </form>)}
-      {!list ? <p>Loading…</p> : !list.length ? <p className="muted">No subs yet. Add your first one.</p> : (
+      {!list ? <p>Loading…</p> : !list.filter((s) => !s.removed_at).length && !showRemoved ? <p className="muted">No subs yet. Add your first one.</p> : (
         <table><thead><tr><th>Name</th><th className="hide-sm">Trades</th><th>Phone</th><th className="hide-sm">Insurance</th><th></th></tr></thead>
-          <tbody>{list.map((s) => (
+          <tbody>{list.filter((s) => showRemoved || !s.removed_at).map((s) => (
             <tr key={s.id} style={{ opacity: s.active ? 1 : 0.5 }}>
               <td><strong>{s.name}</strong>{s.company ? <div className="small muted">{s.company}</div> : null}</td>
               <td className="hide-sm">{s.trades}</td>
@@ -1341,13 +1353,18 @@ export function Subs() {
               <td className="num">
                 {s.portal_token && s.active && s.phone && <a className="btn sm" href={smsHref(s.phone, `Hi ${first(s.name)}, here's your Running With Tools job board. Save it to your home screen — every job we send you shows up here: ${link('/sub/' + s.portal_token)}`)}>Text dashboard link</a>}{' '}
                 {s.portal_token && <a className="btn sm alt" href={`#/sub/${s.portal_token}`} target="_blank" rel="noreferrer">View</a>}{' '}
-                <button className="link" onClick={() => setF({ ...blankSub, ...s })}>Edit</button></td>
+                {s.removed_at ? <button className="link" onClick={() => restore(s)}>Bring back</button>
+                  : <><button className="link" onClick={() => setF({ ...blankSub, ...s })}>Edit</button>{' · '}<button className="link" style={{ color: '#b00020' }} onClick={() => remove(s)}>Delete</button></>}</td>
             </tr>))}</tbody></table>)}
+      {list && list.some((s) => s.removed_at) && <p><button className="link" onClick={() => setShowRemoved((v) => !v)}>{showRemoved ? 'Hide deleted subs' : 'Show deleted subs'}</button></p>}
       <p className="small muted">Each sub has one permanent dashboard link showing every job you've sent them. Turning a sub off also turns off their dashboard.</p>
-      <p className="small muted" style={{ marginTop: 20 }}>Keep each sub's SC registration and certificate of insurance on file before sending them to a customer's home.</p>
+      <p className="small muted" style={{ marginTop: 20 }}>Keep each sub's SC registration and certificate of insurance on file before sending them to a homeowner's home.</p>
     </Page>
   );
 }
+
+// Older log lines say "customer"; show them as "homeowner".
+const hw = (t) => (t == null ? t : String(t).replace(/\bcustomer(s?)\b/g, 'homeowner$1').replace(/\bCustomer(s?)\b/g, 'Homeowner$1'));
 
 // ---------------- Settings ----------------
 export function Settings() {
@@ -1391,7 +1408,7 @@ export function Settings() {
         <label>Pricing notes for the AI</label>
         <textarea value={f.ai_pricing_notes || ''} onChange={set('ai_pricing_notes')} placeholder="e.g. We don't do roofing or panel work. GFCI swap is 0.5 hr. Use Lowe's prices." />
         <h2 style={{ marginTop: 24 }}>Google review requests</h2>
-        <label className="check"><input type="checkbox" checked={!!f.review_requests_on} onChange={(e) => setF((x) => ({ ...x, review_requests_on: e.target.checked }))} /> Ask customers for a Google review after each completed job</label>
+        <label className="check"><input type="checkbox" checked={!!f.review_requests_on} onChange={(e) => setF((x) => ({ ...x, review_requests_on: e.target.checked }))} /> Ask homeowners for a Google review after each completed job</label>
         <div className="row">
           <div style={{ flex: '3 1 300px' }}><label>Google review link</label><input value={f.google_review_url || ''} onChange={set('google_review_url')} placeholder="https://g.page/r/…/review" /></div>
           <div><label>Hours after completion</label><input type="number" min="1" value={f.review_delay_hours ?? 24} onChange={set('review_delay_hours')} /></div>
