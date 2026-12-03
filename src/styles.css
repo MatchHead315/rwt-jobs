@@ -162,3 +162,14 @@ label.btn input[hidden] { display: none; }
   .owner-top .brandlogo { width: 30px; height: 30px; }
   .owner-top .brand { font-size: .85rem; }
 }
+
+/* sub price list */
+.scopeblock { border: 2px solid #000; padding: 10px; margin: 10px 0; }
+.pricerow { border-top: 1px solid var(--line); padding: 8px 0; }
+.pricerow .pr1 { display: flex; gap: 6px; align-items: center; }
+.pricerow .pr1 select { width: 110px; flex: 0 0 110px; }
+.pricerow .pr1 input { flex: 1; }
+.pricerow .pr2 { display: grid; grid-template-columns: 1fr 1fr 1.3fr auto; gap: 6px; align-items: end; margin-top: 6px; }
+.pricerow .pr2 label { margin: 0; font-size: .75rem; font-weight: 700; }
+.pricerow .pr2 input { margin-top: 2px; }
+.pricerow .prtot { font-weight: 800; padding: 10px 2px; min-width: 70px; text-align: right; }

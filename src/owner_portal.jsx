@@ -275,6 +275,7 @@ export function InspectionReview({ id }) {
       const req = await q(sb.from('requests').insert({
         customer_id: p.customer_id, property_id: p.id, work_types: trades, description: desc, urgency: p.repair_deadline ? 'Within a week' : 'Within a month',
         source: 'inspection AI', realtor_user_id: p.realtor_user_id, returning_customer: false,
+        scope: ordered.map((i, n) => ({ id: `i${n + 1}`, title: `${i.title}${i.location ? ' (' + i.location + ')' : ''}`.slice(0, 200), detail: i.scope_of_work || i.description || '', qty: Number(i.labor_hours) || null, unit: i.labor_hours ? 'hr' : '', priority: priOf(i), code_refs: i.code_refs || [] })),
       }).select('id, number').single());
       const valid = new Date(); valid.setDate(valid.getDate() + Number(s.estimate_valid_days || 30));
       const e = await q(sb.from('estimates').insert({

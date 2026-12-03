@@ -436,6 +436,7 @@ export function RequestDetail({ id }) {
       </div>
       <HomeProfile property={p} reload={load} />
       <PartsSection req={req} property={p} reload={load} />
+      <ScopeEditor req={req} reload={load} />
       <SubsSection req={req} subs={subs} settings={settings} reload={load} />
       <EstimatesSection req={req} settings={settings} reload={load} />
       <JobsSection req={req} subs={subs} settings={settings} reload={load} />
@@ -449,13 +450,75 @@ export function RequestDetail({ id }) {
   );
 }
 
+// ---------------- Scope of work (the lines the sub prices) ----------------
+const newId = () => (crypto.randomUUID ? crypto.randomUUID() : String(Math.random())).slice(0, 8);
+const SCOPE_PRI = { 1: 'P1 Safety', 2: 'P2 Active damage', 3: 'P3 Code', 4: 'P4 Preventive', 5: 'P5 Cosmetic' };
+function splitDescription(text) {
+  return String(text || '').split(/\n|;|(?:^|\s)\d+[.)]\s|•/).map((x) => x.replace(/^(\d+[.)]\s+|[-*\s]+)/, '').trim()).filter((x) => x.length > 2).slice(0, 30);
+}
+function ScopeEditor({ req, reload }) {
+  const [lines, setLines] = useState(Array.isArray(req.scope) ? req.scope : []);
+  const [dirty, setDirty] = useState(false);
+  const [msg, setMsg] = useState('');
+  useEffect(() => { setLines(Array.isArray(req.scope) ? req.scope : []); setDirty(false); }, [req.scope]);
+  const change = (next) => { setLines(next); setDirty(true); setMsg(''); };
+  const upd = (i, k, v) => change(lines.map((l, j) => (j === i ? { ...l, [k]: v } : l)));
+  const save = async () => {
+    const clean = lines.map((l) => ({ ...l, title: String(l.title || '').trim(), qty: l.qty === '' || l.qty == null ? null : Number(l.qty), priority: l.priority ? Number(l.priority) : null })).filter((l) => l.title);
+    const { error } = await sb.from('requests').update({ scope: clean }).eq('id', req.id);
+    if (error) return setMsg(error.message);
+    await logActivity(req.id, 'Scope of work updated', `${clean.length} lines`);
+    setMsg('Saved. Subs see these lines on their pricing link.'); setDirty(false); reload();
+  };
+  const fromDescription = () => {
+    const parts = splitDescription(req.description);
+    if (!parts.length) return setMsg('Nothing to split in the description.');
+    change([...lines, ...parts.map((t) => ({ id: newId(), title: t.slice(0, 200), detail: '', qty: null, unit: '', priority: null }))]);
+  };
+  const fromInspection = async () => {
+    const { data } = await sb.from('inspections').select('ai_items').eq('property_id', req.property_id).in('status', ['ready', 'converted']).order('created_at', { ascending: false }).limit(1);
+    const items = data?.[0]?.ai_items?.items || [];
+    const pick = items.filter((i) => i.include ?? (!i.licensed_trade_required && (Number(i.priority) || 4) <= 4));
+    if (!pick.length) return setMsg('No inspection work order found for this home.');
+    change([...lines, ...pick.map((i) => ({ id: newId(), title: `${i.title}${i.location ? ' (' + i.location + ')' : ''}`.slice(0, 200), detail: i.scope_of_work || i.description || '', qty: Number(i.labor_hours) || null, unit: i.labor_hours ? 'hr' : '', priority: Number(i.priority) || null, code_refs: i.code_refs || [] }))]);
+  };
+  return (
+    <div className="card" id="step-scope">
+      <div className="spread"><h2 style={{ margin: 0 }}>Scope of work <span className="small muted" style={{ fontWeight: 400 }}>({lines.length} line{lines.length === 1 ? '' : 's'})</span></h2>
+        {dirty && <button className="btn sm" onClick={save}>Save scope</button>}</div>
+      <p className="small muted">Each line shows up on the sub's pricing link with a labor line ready to price and its own "Ask about this line" button. Customers never see sub prices.</p>
+      {lines.map((l, i) => (
+        <div key={l.id || i} className="scopeblock" style={{ borderWidth: 1 }}>
+          <div className="row" style={{ alignItems: 'center' }}>
+            <div style={{ flex: '0 0 auto', fontWeight: 800 }}>{i + 1}.</div>
+            <div style={{ flex: '5 1 220px' }}><input value={l.title || ''} onChange={(e) => upd(i, 'title', e.target.value)} placeholder="What needs doing" /></div>
+            <div style={{ flex: '0 0 40px' }}><button className="link" aria-label="Remove line" onClick={() => change(lines.filter((_, j) => j !== i))}>✕</button></div>
+          </div>
+          <textarea value={l.detail || ''} onChange={(e) => upd(i, 'detail', e.target.value)} placeholder="Details for the sub (optional): what to do, materials, finish" style={{ minHeight: 50, marginTop: 6 }} />
+          <div className="row" style={{ marginTop: 4 }}>
+            <div><label>Est. qty</label><input type="number" inputMode="decimal" step="0.25" value={l.qty ?? ''} onChange={(e) => upd(i, 'qty', e.target.value)} /></div>
+            <div><label>Unit</label><input value={l.unit || ''} onChange={(e) => upd(i, 'unit', e.target.value)} placeholder="hr, ea, sq ft" /></div>
+            <div><label>Priority</label><select value={l.priority || ''} onChange={(e) => upd(i, 'priority', e.target.value)}><option value="">—</option>{[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{SCOPE_PRI[n]}</option>)}</select></div>
+          </div>
+          {(l.code_refs || []).length > 0 && <div className="small muted" style={{ marginTop: 4 }}>Code: {l.code_refs.map((c) => c.authority).join(' · ')}</div>}
+        </div>))}
+      <div className="btns">
+        <button className="btn sm alt" onClick={() => change([...lines, { id: newId(), title: '', detail: '', qty: null, unit: '', priority: null }])}>+ Add line</button>
+        <button className="btn sm alt" onClick={fromDescription}>Fill from description</button>
+        <button className="btn sm alt" onClick={fromInspection}>Fill from inspection</button>
+        {dirty && <button className="btn sm" onClick={save}>Save scope</button>}
+      </div>
+      {msg && <div className={/Saved/.test(msg) ? 'ok' : 'small muted'}>{msg}</div>}
+    </div>);
+}
+
 // What the office should do next on this job, for the phone action bar.
 function nextStep(req) {
   const jobs = (req.jobs || []).filter((j) => j.status !== 'cancelled');
   if (jobs.some((j) => j.payout_status === 'submitted')) return { label: 'Check photos & pay sub', to: 'step-job' };
   const open = (req.request_questions || []).filter((x) => !x.answer).length;
   switch (req.status) {
-    case 'new': return { label: 'Send to a sub', to: 'step-sub' };
+    case 'new': return (req.scope || []).length ? { label: 'Send to a sub', to: 'step-sub' } : { label: 'Write the scope', to: 'step-scope' };
     case 'assigned': return (req.assignments || []).some((a) => a.visit_status === 'requested') ? { label: 'Set visit time', to: 'step-sub' } : open ? { label: 'Answer sub question', to: 'top' } : { label: 'Waiting on sub', to: 'step-sub', quiet: true };
     case 'priced': return { label: 'Send the estimate', to: 'step-est' };
     case 'estimate_sent': return { label: 'Waiting on customer', to: 'step-est', quiet: true };

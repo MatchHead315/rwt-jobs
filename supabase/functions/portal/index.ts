@@ -129,7 +129,7 @@ async function requestMediaSaved(rid: string, pid: string | null, b: Record<stri
   return json({ ok: true, media: await requestMedia(rid) });
 }
 async function requestQuestions(rid: string) {
-  const { data } = await db.from("request_questions").select("id, question, answer, answered_at, created_at").eq("request_id", rid).order("created_at");
+  const { data } = await db.from("request_questions").select("id, question, answer, answered_at, created_at, scope_ref").eq("request_id", rid).order("created_at");
   return data ?? [];
 }
 
@@ -298,15 +298,21 @@ async function subView(token: string) {
     await db.from("assignments").update({ viewed_at: new Date().toISOString(), status: a.status === "sent" ? "viewed" : a.status }).eq("id", a.id);
     await log(a.request_id, "sub", "Sub opened the job", a.subcontractors?.name);
   }
-  const { data: items } = await db.from("sub_price_items").select("kind, description, qty, unit, unit_cost").eq("assignment_id", a.id).order("sort");
+  const { data: items } = await db.from("sub_price_items").select("kind, description, qty, unit, unit_cost, scope_ref").eq("assignment_id", a.id).order("sort");
   const r = a.requests, p = r.properties;
   const s = await settings();
   const spot = await propertySpot(p);
+  // Scope lines for the sub (no customer prices; code refs only as plain text)
+  // deno-lint-ignore no-explicit-any
+  const scope = (Array.isArray(r.scope) ? r.scope : []).slice(0, 80).map((x: any) => ({
+    id: str(x.id, 60), title: str(x.title, 300), detail: str(x.detail, 2000), qty: num(x.qty) || null, unit: str(x.unit, 20) || null,
+    priority: Number(x.priority) || null, refs: Array.isArray(x.code_refs) ? x.code_refs.slice(0, 4).map((c: { authority?: string }) => str(c?.authority, 160)).filter(Boolean) : [],
+  })).filter((x: { id: string; title: string }) => x.id && x.title);
   const { data: sg } = await db.from("subcontractors").select(SUB_GEO).eq("id", a.sub_id).single();
   const start = await subStart(sg);
   const travel = spot && start ? await travelFor(a, start, spot) : null;
   return json({
-    location: spot, travel, home: { address: sg?.home_address ?? null, found: !!start, cost_per_mile: Number(sg?.cost_per_mile ?? 0.7) },
+    scope, location: spot, travel, home: { address: sg?.home_address ?? null, found: !!start, cost_per_mile: Number(sg?.cost_per_mile ?? 0.7) },
     business: { name: s.business_name, phone: s.business_phone },
     sub: a.subcontractors, status: a.status, message: a.message, notes: a.sub_notes, days: a.sub_days_estimate,
     visit: { status: a.visit_status, options: a.visit_options ?? [], date: a.visit_date, window: a.visit_window, note: a.visit_note },
@@ -335,6 +341,7 @@ async function subSubmit(token: string, b: Record<string, unknown>) {
     assignment_id: a.id, sort: idx,
     kind: ["labor", "material", "other"].includes(str(i.kind)) ? str(i.kind) : "labor",
     description: str(i.description, 300), qty: num(i.qty) || 1, unit: str(i.unit, 20) || null, unit_cost: num(i.unit_cost),
+    scope_ref: str(i.scope_ref, 60) || null,
   })).filter((i) => i.description);
   if (!items.length) return fail("Add at least one line item.");
   await db.from("sub_price_items").delete().eq("assignment_id", a.id);
@@ -753,11 +760,15 @@ async function subAsk(token: string, b: Record<string, unknown>) {
   const q = str(b.question, 600);
   if (q.length < 2) return fail("Type your question first.");
   const { count } = await db.from("request_questions").select("id", { count: "exact", head: true }).eq("request_id", a.request_id).is("answer", null);
-  if ((count ?? 0) >= 5) return fail("There are already 5 unanswered questions on this job. Call the office.", 409);
-  await db.from("request_questions").insert({ request_id: a.request_id, assignment_id: a.id, asked_by: "sub", question: q });
-  await log(a.request_id, "sub", "Sub asked the customer a question", `${a.subcontractors?.name}: ${q.slice(0, 200)}`);
+  if ((count ?? 0) >= 10) return fail("There are already 10 unanswered questions on this job. Call the office.", 409);
+  const ref = str(b.scope_ref, 60);
+  // deno-lint-ignore no-explicit-any
+  const line = ref && Array.isArray(a.requests.scope) ? a.requests.scope.find((x: any) => x?.id === ref) : null;
+  const full = line ? `About "${str(line.title, 120)}": ${q}` : q;
+  await db.from("request_questions").insert({ request_id: a.request_id, assignment_id: a.id, asked_by: "sub", question: full, scope_ref: line ? ref : null });
+  await log(a.request_id, "sub", "Sub asked the customer a question", `${a.subcontractors?.name}: ${full.slice(0, 200)}`);
   const s = await settings();
-  await emailOwner(`Question for the customer: request #${a.requests.number}`, `${a.subcontractors?.name} asked:\n${q}\n\nIt's on the customer's tracker. Nudge them or answer for them: ${appLink(s, `/request/${a.request_id}`)}`);
+  await emailOwner(`Question for the customer: request #${a.requests.number}`, `${a.subcontractors?.name} asked:\n${full}\n\nIt's on the customer's tracker. Nudge them or answer for them: ${appLink(s, `/request/${a.request_id}`)}`);
   return json({ ok: true, questions: await requestQuestions(a.request_id) });
 }
 

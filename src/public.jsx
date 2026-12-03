@@ -197,12 +197,20 @@ export function SubPage({ token }) {
   const [days, setDays] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState({ ok: '', err: '' });
+  const [qs, setQs] = useState([]);
 
   useEffect(() => {
     if (s.data) {
-      setItems(s.data.items?.length ? s.data.items.map((i) => ({ ...i })) : [blankSubItem()]);
+      // Start from the sub's saved price; add a labor line for every scope line not priced yet.
+      const scope = s.data.scope || [];
+      const saved = (s.data.items || []).map((i) => ({ ...i }));
+      const missing = scope.filter((l) => !saved.some((i) => i.scope_ref === l.id))
+        .map((l) => ({ kind: 'labor', description: l.title, qty: l.qty || 1, unit: l.unit || (l.qty ? 'hr' : 'ea'), unit_cost: '', scope_ref: l.id }));
+      const all = [...saved, ...missing];
+      setItems(all.length ? all : [blankSubItem()]);
       setNotes(s.data.notes || '');
       setDays(s.data.days || '');
+      setQs(s.data.questions || []);
     }
   }, [s.data]);
 
@@ -242,25 +250,21 @@ export function SubPage({ token }) {
       </div>
 
       <SubTrip token={token} d={d} reload={reload} />
-      <AskCustomer token={token} questions={d.questions || []} closed={['declined', 'withdrawn'].includes(d.status)} />
+      <AskCustomer token={token} questions={qs.filter((x) => !x.scope_ref)} onChange={setQs} closed={['declined', 'withdrawn'].includes(d.status)}
+        hint={(d.scope || []).length ? 'For a question about one line, use "Ask about this line" in the price list below.' : null} />
       <SubVisitCard token={token} d={d} reload={reload} />
       <div className="card">
         <h2>Your price</h2>
-        <p className="small muted">List labor and materials. This is what you'd charge us.</p>
-        <div style={{ overflowX: 'auto' }}>
-          <table className="items"><thead><tr><th>Type</th><th style={{ minWidth: 200 }}>Description</th><th>Qty</th><th>Unit</th><th>Unit cost</th><th className="num">Total</th><th></th></tr></thead>
-            <tbody>{items.map((it, i) => (
-              <tr key={i}>
-                <td><select value={it.kind} onChange={(e) => upd(i, 'kind', e.target.value)}><option value="labor">Labor</option><option value="material">Material</option><option value="other">Other</option></select></td>
-                <td><input value={it.description} onChange={(e) => upd(i, 'description', e.target.value)} placeholder="e.g. Replace kitchen faucet" /></td>
-                <td style={{ width: 70 }}><input type="number" step="0.25" value={it.qty} onChange={(e) => upd(i, 'qty', e.target.value)} /></td>
-                <td style={{ width: 80 }}><input value={it.unit || ''} onChange={(e) => upd(i, 'unit', e.target.value)} placeholder="hr, ea" /></td>
-                <td style={{ width: 100 }}><input type="number" step="0.01" value={it.unit_cost} onChange={(e) => upd(i, 'unit_cost', e.target.value)} /></td>
-                <td className="num">{fmt$((Number(it.qty) || 0) * (Number(it.unit_cost) || 0))}</td>
-                <td><button className="link" onClick={() => setItems((x) => x.filter((_, j) => j !== i))}>✕</button></td>
-              </tr>))}</tbody>
-          </table>
-        </div>
+        <p className="small muted">{(d.scope || []).length ? `Every line of the scope is listed below with a labor line ready for your price. Add materials to each line, change hours, or ask about anything unclear. This is what you'd charge us.` : `List labor and materials. This is what you'd charge us.`}</p>
+        {(d.scope || []).map((l, n) => (
+          <ScopeBlock key={l.id} n={n + 1} line={l} token={token} closed={['declined', 'withdrawn'].includes(d.status)}
+            rows={items.map((it, i) => ({ it, i })).filter((x) => x.it.scope_ref === l.id)} upd={upd}
+            remove={(i) => setItems((x) => x.filter((_, j) => j !== i))}
+            add={(kind) => setItems((x) => { const at = x.map((y) => y.scope_ref).lastIndexOf(l.id); const row = { kind, description: kind === 'material' ? '' : l.title, qty: 1, unit: kind === 'material' ? 'ea' : 'hr', unit_cost: '', scope_ref: l.id }; return [...x.slice(0, at + 1), row, ...x.slice(at + 1)]; })}
+            questions={qs.filter((x) => x.scope_ref === l.id)} onQuestions={setQs} />))}
+        {(d.scope || []).length > 0 && <h3 style={{ marginTop: 16 }}>Other lines</h3>}
+        {items.map((it, i) => ({ it, i })).filter((x) => !x.it.scope_ref || !(d.scope || []).some((l) => l.id === x.it.scope_ref)).map(({ it, i }) => (
+          <PriceRow key={i} it={it} onChange={(k, v) => upd(i, k, v)} onRemove={() => setItems((x) => x.filter((_, j) => j !== i))} />))}
         <div className="btns"><button className="btn alt sm" onClick={() => setItems((x) => [...x, blankSubItem()])}>+ Add line</button></div>
         {(r.parts || []).length > 0 && (<div className="card soft" style={{ marginTop: 10 }}>
           <strong>Parts the office flagged for this job</strong>
@@ -272,8 +276,6 @@ export function SubPage({ token }) {
                 <button className="link" disabled={added} onClick={() => setItems((y) => [...y.filter((i) => i.description), { kind: 'material', description: desc, qty: x.qty || 1, unit: 'ea', unit_cost: '' }])}>{added ? 'added' : '+ add as material'}</button></span></div>);
           })}
         </div>)}
-        {items.some((i) => i.kind !== 'labor' && i.description) && (<p className="small muted">Check material prices: {items.filter((i) => i.kind !== 'labor' && i.description).map((i, k) => (
-          <span key={k}>{k ? ' · ' : ''}{i.description}: <a href={priceCheck(i.description, 'hd')} target="_blank" rel="noreferrer">Home Depot</a> / <a href={priceCheck(i.description, 'lowes')} target="_blank" rel="noreferrer">Lowe's</a></span>))}</p>)}
         <div className="totals"><div className="grand"><span>Your total</span><span>{fmt$(total)}</span></div></div>
         <SubNumbers items={items} d={d} />
         <label>How long will it take?</label>
@@ -290,6 +292,68 @@ export function SubPage({ token }) {
       <p className="small muted">Questions? Call the office at <a href={telHref(d.business?.phone)}>{d.business?.phone}</a>.</p>
     </Shell>
   );
+}
+
+// One price line, stacked so it fits a phone.
+function PriceRow({ it, onChange, onRemove }) {
+  return (
+    <div className="pricerow">
+      <div className="pr1">
+        <select value={it.kind} onChange={(e) => onChange('kind', e.target.value)}><option value="labor">Labor</option><option value="material">Material</option><option value="other">Other</option></select>
+        <input value={it.description} onChange={(e) => onChange('description', e.target.value)} placeholder={it.kind === 'material' ? 'e.g. GFCI outlet, 2x4 PT lumber' : 'e.g. Replace kitchen faucet'} />
+        <button className="link" aria-label="Remove line" onClick={onRemove}>✕</button>
+      </div>
+      <div className="pr2">
+        <label>Qty<input type="number" inputMode="decimal" step="0.25" value={it.qty} onChange={(e) => onChange('qty', e.target.value)} /></label>
+        <label>Unit<input value={it.unit || ''} onChange={(e) => onChange('unit', e.target.value)} placeholder="hr, ea" /></label>
+        <label>{it.kind === 'labor' ? 'Your rate' : 'Your cost'}<input type="number" inputMode="decimal" step="0.01" value={it.unit_cost} onChange={(e) => onChange('unit_cost', e.target.value)} placeholder={it.kind === 'labor' && /^h/i.test(it.unit || '') ? '$/hr' : '$ each'} /></label>
+        <div className="prtot">{fmt$((Number(it.qty) || 0) * (Number(it.unit_cost) || 0))}</div>
+      </div>
+      {it.kind !== 'labor' && it.description && <div className="small muted">Check price: <a href={priceCheck(it.description, 'hd')} target="_blank" rel="noreferrer">Home Depot</a> · <a href={priceCheck(it.description, 'lowes')} target="_blank" rel="noreferrer">Lowe's</a></div>}
+    </div>);
+}
+
+const PRI_LABEL = { 1: 'Safety', 2: 'Active damage', 3: 'Code', 4: 'Preventive', 5: 'Cosmetic' };
+// A scope line from the office with its price lines and its own questions.
+function ScopeBlock({ n, line, token, closed, rows, upd, remove, add, questions, onQuestions }) {
+  const [asking, setAsking] = useState(false);
+  const [q, setQ] = useState('');
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const sub = round2(rows.reduce((t, { it }) => t + (Number(it.qty) || 0) * (Number(it.unit_cost) || 0), 0));
+  const open = questions.filter((x) => !x.answer).length;
+  const send = async () => {
+    setErr(''); setBusy(true);
+    try { const r = await portal('sub_ask', { token, question: q, scope_ref: line.id }); onQuestions(r.questions); setQ(''); setAsking(false); }
+    catch (x) { setErr(x.message); }
+    setBusy(false);
+  };
+  return (
+    <div className="scopeblock">
+      <div className="spread" style={{ alignItems: 'flex-start' }}>
+        <div><strong>{n}. {line.title}</strong>{line.priority ? <span className={'badge' + (line.priority <= 2 ? ' urgent' : '')} style={{ marginLeft: 6 }}>P{line.priority} {PRI_LABEL[line.priority]}</span> : null}</div>
+        <strong>{fmt$(sub)}</strong>
+      </div>
+      {line.detail && <div className="small" style={{ whiteSpace: 'pre-wrap', margin: '4px 0' }}>{line.detail}</div>}
+      {line.refs?.length > 0 && <div className="small muted">Code: {line.refs.join(' · ')}</div>}
+      {rows.map(({ it, i }) => <PriceRow key={i} it={it} onChange={(k, v) => upd(i, k, v)} onRemove={() => remove(i)} />)}
+      <div className="btns" style={{ marginTop: 6 }}>
+        <button className="btn sm alt" onClick={() => add('material')}>+ Material</button>
+        <button className="btn sm alt" onClick={() => add('labor')}>+ Labor</button>
+        {!closed && <button className="btn sm alt" onClick={() => setAsking(!asking)}>? Ask about this line{open ? ` (${open} waiting)` : ''}</button>}
+      </div>
+      {questions.map((x) => (
+        <div key={x.id} className="small" style={{ borderTop: '1px dashed #bbb', paddingTop: 6, marginTop: 6 }}>
+          <div><strong>Q:</strong> {x.question.replace(/^About "[^"]*": /, '')}</div>
+          {x.answer ? <div className="ok" style={{ margin: '4px 0 0', padding: 6 }}><strong>A:</strong> {x.answer}</div> : <div className="muted">Waiting for an answer…</div>}
+        </div>))}
+      {asking && (<div style={{ marginTop: 8 }}>
+        <textarea value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Question about "${line.title}"`} style={{ minHeight: 70 }} />
+        {err && <div className="err">{err}</div>}
+        <div className="btns"><button className="btn sm" disabled={busy || q.trim().length < 2} onClick={send}>{busy ? 'Sending…' : 'Send question'}</button><button className="btn sm alt" onClick={() => setAsking(false)}>Cancel</button></div>
+        <p className="small muted" style={{ margin: '4px 0 0' }}>It goes to the customer's job tracker, tagged with this line. The office sees it too.</p>
+      </div>)}
+    </div>);
 }
 
 const priceCheck = (q, store) => store === 'lowes' ? `https://www.lowes.com/search?searchTerm=${encodeURIComponent(q)}` : `https://www.homedepot.com/s/${encodeURIComponent(q)}`;
@@ -395,12 +459,12 @@ function SubNumbers({ items, d }) {
     </div>);
 }
 
-function AskCustomer({ token, questions, closed }) {
-  const [qs, setQs] = useState(questions);
+function AskCustomer({ token, questions, closed, onChange, hint }) {
+  const qs = questions;
+  const setQs = onChange;
   const [q, setQ] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
-  useEffect(() => setQs(questions), [questions]);
   const send = async () => {
     setErr(''); setBusy(true);
     try { const r = await portal('sub_ask', { token, question: q }); setQs(r.questions); setQ(''); } catch (x) { setErr(x.message); }
@@ -411,6 +475,7 @@ function AskCustomer({ token, questions, closed }) {
     <div className="card">
       <h2>Ask the customer</h2>
       <p className="small muted" style={{ marginTop: 0 }}>Need a detail before you price it? Your question shows up on the customer's job tracker. The office sees it too and will nudge them.</p>
+      {hint && <p className="small" style={{ marginTop: 0 }}>{hint}</p>}
       {qs.map((x) => (
         <div key={x.id} style={{ borderTop: '1px solid #ddd', padding: '8px 0' }}>
           <div><strong>Q:</strong> {x.question}</div>
