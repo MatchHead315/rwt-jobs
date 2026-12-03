@@ -321,6 +321,7 @@ async function subView(token: string) {
       customer_first_name: (r.customers?.name || "").split(" ")[0],
       address: p?.address, town: p?.town, access_notes: p?.access_notes, home_type: p?.home_type, year_built: p?.year_built,
       appliances: p?.appliances ?? [], filter_size: p?.filter_size, parts: r.parts ?? [], answers: r.answers ?? {},
+      stories: p?.stories, sqft: p?.sqft, baths: p?.baths, half_baths: p?.half_baths, acres: p?.acres, flood_zone: p?.flood_zone, jurisdiction: p?.jurisdiction,
     },
     media: await requestMedia(r.id), questions: await requestQuestions(r.id),
     items: items ?? [],
@@ -531,7 +532,7 @@ async function jobView(token: string) {
   const r = j.requests;
   const photos = await jobPhotos(j.id);
   const location = await propertySpot(r.properties);
-  const { tenant_token: _t, lat: _a, lng: _b, place_id: _c, pin_lat: _d, pin_lng: _e, ...p } = r.properties ?? {};
+  const { tenant_token: _t, lat: _a, lng: _b, place_id: _c, pin_lat: _d, pin_lng: _e, records: _f, owner_occupied: _g, ...p } = r.properties ?? {};
   return json({
     location,
     business: { name: s.business_name, phone: s.business_phone },

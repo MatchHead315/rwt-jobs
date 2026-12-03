@@ -158,3 +158,26 @@ export function AddressInput({ value, onText, onPick, required }) {
     </div>
   );
 }
+
+/**
+ * Address + town/ZIP in one block. After a suggestion is picked, town/ZIP collapse into a
+ * "✓ Found" line (with a "change" link); they only show as boxes when typed by hand.
+ * props.value: { address, town, zip }  props.onChange(patch)  props.onPicked(fullPick) optional
+ */
+export function AddressBlock({ value, onChange, onPicked, required, label = 'Street address' }) {
+  const [picked, setPicked] = useState(false);
+  return (<>
+    {label && <label>{label}</label>}
+    <AddressInput required={required} value={value.address || ''}
+      onText={(t) => { setPicked(false); onChange({ address: t }); }}
+      onPick={(a) => { onChange({ address: a.street, town: a.town || value.town || '', zip: a.zip || value.zip || '' }); onPicked?.(a); setPicked(!!a.town); }} />
+    {picked ? (
+      <div className="small" style={{ color: '#0a5a22' }}>✓ Found: {[value.town, value.state].filter(Boolean).join(', ')}{value.zip ? ' ' + value.zip : ''}
+        {' '}<button type="button" className="link small" onClick={() => setPicked(false)}>change</button></div>
+    ) : (
+      <div className="row">
+        <div><label>Town</label><input value={value.town || ''} onChange={(e) => onChange({ town: e.target.value })} /></div>
+        <div><label>ZIP</label><input inputMode="numeric" value={value.zip || ''} onChange={(e) => onChange({ zip: e.target.value })} /></div>
+      </div>)}
+  </>);
+}

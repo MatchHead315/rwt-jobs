@@ -24,6 +24,45 @@ ${extra}
 </div>`;
 }
 
+// Work order email to the sub when a job is scheduled (or its date or sub changes).
+// deno-lint-ignore no-explicit-any
+async function subWorkOrder(rid: string, ref: string, mark: (s: string, d?: string) => any) {
+  const [jid, subId] = ref.split(":");
+  const { data: j } = await db.from("jobs").select("token, status, scheduled_start, scheduled_end, instructions, sub_id, subcontractors(name, email, active), requests(number, work_types, properties(address, town))").eq("id", jid).single();
+  if (!j || j.status !== "scheduled" || !j.scheduled_start || j.sub_id !== subId) { await mark("skipped", "job no longer scheduled for this sub"); return json({ ok: true }); }
+  // deno-lint-ignore no-explicit-any
+  const sub = j.subcontractors as any, r = j.requests as any;
+  if (!sub?.email) { await mark("skipped", "sub has no email"); return json({ ok: true }); }
+  if (sub.active === false) { await mark("skipped", "sub inactive"); return json({ ok: true }); }
+  const key = Deno.env.get("RESEND_API_KEY");
+  if (!key) { await mark("skipped", "email not set up"); return json({ ok: true }); }
+  const { data: s } = await db.from("settings").select("business_name, business_phone, business_email, app_url").eq("id", 1).single();
+  const url = `${String(s!.app_url || "").replace(/\/$/, "")}/#/w/${j.token}`;
+  const where = [r?.properties?.address, r?.properties?.town].filter(Boolean).join(", ");
+  const first = String(sub.name || "").split(" ")[0];
+  const subject = `Work order: job #${r?.number} · ${day(j.scheduled_start)}`;
+  const lines = [
+    `You're scheduled for <strong>${esc(dayTime(j.scheduled_start))}</strong> at <strong>${esc(where)}</strong>.`,
+    `${(r?.work_types || []).length ? `Work: ${esc(r.work_types.join(", "))}<br>` : ""}${j.instructions ? `Notes: ${esc(j.instructions)}` : ""}`,
+    `The work order has the full scope, the parts to bring, the map pin and directions. Add before and after photos there and mark it complete when you're done.`,
+  ].filter((l) => l.trim());
+  const tel = String(s!.business_phone || "").replace(/\D/g, "");
+  const html = `<div style="max-width:560px;margin:0 auto;font:16px/1.5 Arial,sans-serif;color:#000">
+<p style="font-weight:800;letter-spacing:.5px;text-transform:uppercase;margin:0 0 16px">${esc(s!.business_name)}</p>
+<p>Hi${first ? " " + esc(first) : ""},</p>${lines.map((l) => `<p>${l}</p>`).join("")}
+<a href="${url}" style="display:block;text-align:center;padding:16px 18px;margin:18px 0;font:700 18px Arial,sans-serif;text-decoration:none;border:2px solid #000;border-radius:8px;background:#000;color:#fff">Open work order</a>
+<p>Questions or can't make it? Call or text <a href="tel:+1${tel}" style="color:#000">${esc(s!.business_phone)}</a>.</p></div>`;
+  const text = `${subject}\n\n${lines.map((l) => l.replace(/<br>/g, "\n").replace(/<[^>]+>/g, "")).join("\n\n")}\n\nOpen work order: ${url}\n\nQuestions? Call or text ${s!.business_phone}.`;
+  const res = await fetch("https://api.resend.com/emails", {
+    method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ from: Deno.env.get("RESEND_FROM") || "RWT Jobs <onboarding@resend.dev>", to: [sub.email], reply_to: s!.business_email || undefined, subject, text, html }),
+  });
+  if (!res.ok) { await mark("failed", `${res.status} ${await res.text()}`); return json({ ok: false }, 502); }
+  await mark("sent", `to ${sub.name}`);
+  await db.from("activity").insert({ request_id: rid, actor: "system", event: "Work order emailed to sub", detail: `${sub.name} · ${subject}` });
+  return json({ ok: true });
+}
+
 Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
   const { data: sec } = await db.from("app_secrets").select("value").eq("name", "cron_key").single();
@@ -35,6 +74,7 @@ Deno.serve(async (req) => {
     db.from("customer_notifications").update({ status, detail: detail?.slice(0, 500) ?? null }).eq("request_id", rid).eq("kind", kind).eq("ref", ref);
 
   try {
+    if (kind === "sub_work_order") return await subWorkOrder(rid, ref, mark);
     const { data: r } = await db.from("requests").select("id, number, source, track_token, customers(name, email, email_updates), properties(address, town)").eq("id", rid).single();
     if (!r) { await mark("skipped", "request not found"); return json({ ok: true }); }
     // deno-lint-ignore no-explicit-any

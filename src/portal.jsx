@@ -3,7 +3,7 @@
 // owner costs or markup.
 import React, { useEffect, useMemo, useState } from 'react';
 import { sb, appBase, fmt$, fmtDate, fmtDateTime, CUSTOMER_STAGE, telHref } from './lib.js';
-import { AddressInput } from './address.jsx';
+import { AddressInput, AddressBlock } from './address.jsx';
 
 const BIZ_PHONE = '(314) 941-4573';
 const SITE = 'https://runningwithtoolshandyman.com';
@@ -264,9 +264,7 @@ function CustomerAdd({ landlord }) {
     <form className="narrow" onSubmit={save}><h1>{landlord ? 'Add a rental property' : 'Add a home'}</h1>
       {landlord && (<><label>Nickname (optional)</label><input value={f.nickname} onChange={(e) => setF({ ...f, nickname: e.target.value })} placeholder="e.g. Oak St duplex – Unit B" /></>)}
       <label>Street address</label>
-      <AddressInput required value={f.address} onText={(t) => setF((x) => ({ ...x, address: t }))} onPick={(a) => setF((x) => ({ ...x, address: a.street, town: a.town || x.town, zip: a.zip || x.zip }))} />
-      <div className="row"><div><label>Town</label><input value={f.town} onChange={(e) => setF({ ...f, town: e.target.value })} /></div>
-        <div><label>ZIP</label><input value={f.zip} onChange={(e) => setF({ ...f, zip: e.target.value })} /></div></div>
+      <AddressBlock required value={f} onChange={(p) => setF((x) => ({ ...x, ...p }))} onPicked={(a) => setF((x) => ({ ...x, state: a.state || '' }))} label="" />
       {landlord && (<div className="row">
         <div><label>Current tenant (optional)</label><input value={f.tenant_name} onChange={(e) => setF({ ...f, tenant_name: e.target.value })} /></div>
         <div><label>Tenant phone (optional)</label><input type="tel" value={f.tenant_phone} onChange={(e) => setF({ ...f, tenant_phone: e.target.value })} /></div></div>)}
@@ -290,8 +288,7 @@ function RealtorAdd() {
   return (
     <form className="narrow" onSubmit={save}><h1>Add a property</h1>
       <label>Property address</label>
-      <AddressInput required value={f.address} onText={(t) => setF((x) => ({ ...x, address: t }))} onPick={(a) => setF((x) => ({ ...x, address: a.street, town: a.town || x.town, zip: a.zip || x.zip }))} />
-      <div className="row"><div><label>Town</label><input value={f.town} onChange={set('town')} /></div><div><label>ZIP</label><input value={f.zip} onChange={set('zip')} /></div></div>
+      <AddressBlock required value={f} onChange={(p) => setF((x) => ({ ...x, ...p }))} onPicked={(a) => setF((x) => ({ ...x, state: a.state || '' }))} label="" />
       <h2 style={{ marginTop: 20 }}>Your client</h2>
       <div className="row"><div><label>Client name</label><input required value={f.name} onChange={set('name')} /></div>
         <div><label>I represent the</label><select value={f.side} onChange={set('side')}><option value="buyer">Buyer</option><option value="seller">Seller</option></select></div></div>

@@ -250,6 +250,7 @@ export function SubPage({ token }) {
           <div><label>Type of work</label>{(r.work_types || []).join(', ') || '—'}</div>
           <div><label>Urgency</label>{r.urgency || '—'}</div>
         </div>
+        <HouseFacts r={r} />
         <label>Description</label><div style={{ whiteSpace: 'pre-wrap' }}>{r.description}</div>
         {r.access_notes && (<><label>Access notes</label><div style={{ whiteSpace: 'pre-wrap' }}>{r.access_notes}</div></>)}
         {Object.keys(r.answers || {}).length > 0 && (<><label>Customer's answers</label><AnswerList answers={r.answers} /></>)}
@@ -643,6 +644,18 @@ const TRACK_STEPS = [
   ['approved', 'Approved'], ['scheduled', 'Scheduled'], ['complete', 'Work complete'], ['paid', 'Paid'],
 ];
 const STEP_INDEX = { received: 0, preparing: 1, visit: 1, estimate_ready: 2, approved: 3, scheduled: 4, in_progress: 4, complete: 5, paid: 6 };
+
+// The house, from the county record and the office's notes (helps size the job)
+export function HouseFacts({ r }) {
+  const baths = Number(r.baths) ? `${Number(r.baths)} full${Number(r.half_baths) ? ` + ${Number(r.half_baths)} half` : ''} bath` : '';
+  const facts = [r.year_built && `Built ${r.year_built}`, Number(r.sqft) && `${Number(r.sqft).toLocaleString()} sq ft`,
+    r.stories && `${r.stories} stor${String(r.stories) === '1' ? 'y' : 'ies'}`, baths, Number(r.acres) && `${Number(r.acres)} acres`].filter(Boolean);
+  const more = [r.home_type, r.flood_zone && `Flood zone ${r.flood_zone}`, r.jurisdiction && `Permits: ${r.jurisdiction}`].filter(Boolean);
+  if (!facts.length && !more.length) return null;
+  return (<><label>The house</label>
+    <div>{facts.join(' · ')}</div>
+    {more.length > 0 && <div className="small muted">{more.join(' · ')}</div>}</>);
+}
 
 // Plain-English "where things stand" for the status card.
 function trackStatus(d) {
@@ -1160,7 +1173,7 @@ export function WorkOrderPage({ token }) {
       <div className="card">
         <h2>Home profile (fill in while on site)</h2>
         <table><tbody>
-          {[['Home type / stories', p.home_type], ['Year built', p.year_built], ['Water heater', p.water_heater], ['HVAC / filter size', [p.hvac, p.filter_size].filter(Boolean).join(' / ')], ['Roof age', p.roof_age], ['Water / sewer', p.water_sewer], ['Shutoffs & panel', p.shutoffs], ...homeEquipment(p)].map(([k, v], i) => <tr key={k + i}><th style={{ width: '40%' }}>{k}</th><td>{v || ''}</td></tr>)}
+          {[['Home type', p.home_type], ['Year built', p.year_built], ['Size', [Number(p.sqft) && `${Number(p.sqft).toLocaleString()} sq ft`, p.stories && `${p.stories} stor${String(p.stories) === '1' ? 'y' : 'ies'}`, Number(p.baths) && `${Number(p.baths)} full bath`].filter(Boolean).join(' · ')], ['Water heater', p.water_heater], ['HVAC / filter size', [p.hvac, p.filter_size].filter(Boolean).join(' / ')], ['Roof age', p.roof_age], ['Water / sewer', p.water_sewer], ['Shutoffs & panel', p.shutoffs], ...homeEquipment(p)].map(([k, v], i) => <tr key={k + i}><th style={{ width: '40%' }}>{k}</th><td>{v || ''}</td></tr>)}
         </tbody></table>
         <p className="small muted">Add anything missing to your completion notes below.</p>
       </div>

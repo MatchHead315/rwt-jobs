@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   sb, link, appBase, fmt$, fmtDate, fmtDateTime, telHref, smsHref, mailHref, mapHref, round2, lineTotal, totalsFor, STATUS_LABEL, CUSTOMER_STAGE, fmtVisit,
 } from './lib.js';
-import { AddressInput } from './address.jsx';
+import { AddressBlock } from './address.jsx';
 import { suggestParts, partsSearchUrl } from './parts.js';
 import { questionsFor, QuestionBlock, AnswerList } from './questions.jsx';
 import { MediaGrid } from './public.jsx';
@@ -363,8 +363,9 @@ export function NewRequest() {
         <div className="row"><div><label>Customer name</label><input required value={f.name} onChange={set('name')} /></div>
           <div><label>Phone</label><input required value={f.phone} onChange={set('phone')} /></div>
           <div><label>Email</label><input type="email" value={f.email} onChange={set('email')} /></div></div>
-        <div className="row"><div style={{ flex: '2 1 260px' }}><label>Address</label><AddressInput required value={f.address} onText={(t) => setF((x) => ({ ...x, address: t, place_id: null, lat: null, lng: null }))} onPick={(a) => setF((x) => ({ ...x, address: a.street, town: a.town || x.town, zip: a.zip || '', lat: a.lat ?? null, lng: a.lng ?? null, place_id: a.place_id || null }))} /></div>
-          <div><label>Town</label><input value={f.town} onChange={set('town')} /></div></div>
+        <AddressBlock required label="Address" value={f}
+          onChange={(p) => setF((x) => ({ ...x, ...p, ...(p.address !== undefined && p.town === undefined ? { place_id: null, lat: null, lng: null } : {}) }))}
+          onPicked={(a) => setF((x) => ({ ...x, lat: a.lat ?? null, lng: a.lng ?? null, place_id: a.place_id || null }))} />
         <label>Type of work (comma separated)</label><input value={f.work_types} onChange={set('work_types')} placeholder="Plumbing, Carpentry" />
         <label>Description</label><textarea required value={f.description} onChange={set('description')} />
         <div className="row"><div><label>Urgency</label><select value={f.urgency} onChange={set('urgency')}>{['Emergency (active leak, no power, safety issue)', 'Within a week', 'Within a month', 'Flexible'].map((u) => <option key={u}>{u}</option>)}</select></div>
@@ -423,7 +424,7 @@ export function RequestDetail({ id }) {
         <div className="grid2">
           <div><label>Phone</label><a href={telHref(c.phone)}>{c.phone}</a> {c.phone && <a className="small" href={smsHref(c.phone, `Hi ${first(c.name)}, this is ${settings.business_name}. `)}>(text)</a>} {c.ok_to_text ? <span className="small muted">· OK to text</span> : null}</div>
           <div><label>Email</label>{c.email ? <a href={`mailto:${c.email}`}>{c.email}</a> : '—'}</div>
-          <div><label>Address</label><a href={mapHref(`${p.address}, ${p.town || ''}`)} target="_blank" rel="noreferrer">{p.address}{p.town ? ', ' + p.town : ''}</a> <span className="small muted">{p.zip || ''} {p.own_rent || ''}{p.place_id ? ' · ✓ Google verified' : ''}</span></div>
+          <div><label>Address</label><a href={mapHref(`${p.address}, ${p.town || ''}`)} target="_blank" rel="noreferrer">{p.address}{p.town ? ', ' + p.town : ''}</a> <span className="small muted">{p.zip || ''} {p.own_rent || ''}{p.place_id || p.records?.status === 'found' ? ' · ✓ verified' : ''}</span></div>
           <div><label>Prefers</label>{c.contact_method || '—'}</div>
           <div><label>Type of work</label>{(req.work_types || []).join(', ') || '—'}</div>
           <div><label>Urgency</label>{/emergency/i.test(req.urgency || '') ? <span className="badge urgent">{req.urgency}</span> : req.urgency || '—'}</div>
@@ -1081,7 +1082,9 @@ function JobsSection({ req, subs, settings, reload }) {
             {j.status !== 'cancelled' && (<>
               <p className="small" style={{ margin: '8px 0 0' }}><strong>Confirm with the customer:</strong></p>
               <div className="btns">{c.phone && <a className="btn sm" href={smsHref(c.phone, custText)}>Text customer</a>}{c.email && <a className="btn sm alt" href={mailHref(c.email, `You're scheduled: ${when}`, custText)}>Email customer</a>}</div>
-              <p className="small" style={{ margin: '8px 0 0' }}><strong>Work order for {j.subcontractors?.name || 'you'}:</strong></p>
+              <p className="small" style={{ margin: '8px 0 0' }}><strong>Work order for {j.subcontractors?.name || 'you'}:</strong>{j.sub_id && (j.subcontractors?.email
+                ? <span className="muted"> emailed automatically to {j.subcontractors.email} when scheduled or rescheduled. Text it too if you like:</span>
+                : <span className="muted"> add an email for this sub on the Subs page and work orders will email automatically.</span>)}</p>
               <SendBox url={wo} phone={j.subcontractors?.phone} email={j.subcontractors?.email} smsText={subText} subject={`Work order: Job #${req.number}, ${when}`} />
             </>)}
             {j.completion_notes && <div className="small" style={{ whiteSpace: 'pre-wrap' }}>Completion notes: {j.completion_notes}</div>}
