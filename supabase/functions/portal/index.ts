@@ -69,6 +69,21 @@ async function emailOwner(subject: string, text: string) {
   } catch (_) { /* email is best-effort */ }
 }
 
+// Owner preview: true only when the request says preview AND comes from a signed-in owner.
+// Previews skip the "seen" markers and may show drafts; the app blocks every write while previewing.
+async function ownerPreview(req: Request, b: Record<string, unknown>) {
+  if (b.preview !== true) return false;
+  const jwt = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
+  if (!jwt || jwt.startsWith("sb_")) return false;
+  try {
+    const { data } = await db.auth.getUser(jwt);
+    const email = data?.user?.email?.toLowerCase();
+    if (!email) return false;
+    const { data: rows } = await db.from("admin_emails").select("email");
+    return (rows ?? []).some((r: { email: string }) => String(r.email).toLowerCase() === email);
+  } catch { return false; }
+}
+
 function appLink(s: { app_url: string }, path: string) {
   return s.app_url ? `${s.app_url.replace(/\/$/, "")}/#${path}` : `#${path}`;
 }
@@ -291,10 +306,10 @@ async function getAssignment(token: string) {
   return data;
 }
 
-async function subView(token: string) {
+async function subView(token: string, preview = false) {
   const a = await getAssignment(token);
   if (!a || a.status === "withdrawn") return fail("This link is no longer active.", 404);
-  if (!a.viewed_at) {
+  if (!a.viewed_at && !preview) {
     await db.from("assignments").update({ viewed_at: new Date().toISOString(), status: a.status === "sent" ? "viewed" : a.status }).eq("id", a.id);
     await log(a.request_id, "sub", "Sub opened the job", a.subcontractors?.name);
   }
@@ -364,10 +379,10 @@ async function getEstimate(token: string) {
   return data;
 }
 
-async function estimateView(token: string, req: Request) {
+async function estimateView(token: string, req: Request, preview = false) {
   const e = await getEstimate(token);
-  if (!e || ["draft", "void"].includes(e.status)) return fail("This estimate isn't available. Please contact us.", 404);
-  if (e.status === "sent") {
+  if (!e || e.status === "void" || (e.status === "draft" && !preview)) return fail("This estimate isn't available. Please contact us.", 404);
+  if (e.status === "sent" && !preview) {
     await db.from("estimates").update({ status: "viewed", viewed_at: new Date().toISOString() }).eq("id", e.id);
     await log(e.request_id, "customer", "Customer opened estimate", `#${e.number}`);
     e.status = "viewed";
@@ -470,9 +485,9 @@ async function invoiceState(inv: { id: string; tax_rate_pct: number }) {
   return { items: items ?? [], totals: t, payments: pays ?? [], paid, balance: money(Math.max(t.total - paid, 0)) };
 }
 
-async function invoiceView(token: string) {
+async function invoiceView(token: string, preview = false) {
   const inv = await getInvoice(token);
-  if (!inv || ["draft", "void"].includes(inv.status)) return fail("This invoice isn't available. Please contact us.", 404);
+  if (!inv || inv.status === "void" || (inv.status === "draft" && !preview)) return fail("This invoice isn't available. Please contact us.", 404);
   const st = await invoiceState(inv);
   const s = await settings();
   return json({
@@ -895,15 +910,16 @@ Deno.serve(async (req) => {
   const action = str(b.action, 40);
   const token = str(b.token, 80);
   try {
+    const preview = await ownerPreview(req, b);
     switch (action) {
       case "intake": return await intake(b);
       case "public_config": { const st = await settings(); return json({ maps_key: st.maps_api_key || "" }); }
-      case "sub_view": return await subView(token);
+      case "sub_view": return await subView(token, preview);
       case "sub_submit": return await subSubmit(token, b);
-      case "estimate_view": return await estimateView(token, req);
+      case "estimate_view": return await estimateView(token, req, preview);
       case "estimate_sign": return await estimateSign(token, b, req);
       case "estimate_decline": return await estimateDecline(token, b);
-      case "invoice_view": return await invoiceView(token);
+      case "invoice_view": return await invoiceView(token, preview);
       case "invoice_checkout": return await invoiceCheckout(token);
       case "job_view": return await jobView(token);
       case "job_update": return await jobUpdate(token, b);

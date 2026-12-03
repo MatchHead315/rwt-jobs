@@ -435,6 +435,7 @@ export function RequestDetail({ id }) {
         <TrackerBox req={req} c={c} settings={settings} />
         <InternalNotes req={req} reload={load} />
       </div>
+      <ViewAs req={req} />
       <HomeProfile property={p} reload={load} />
       <PartsSection req={req} property={p} reload={load} />
       <ScopeEditor req={req} reload={load} />
@@ -754,6 +755,34 @@ function HomeProfile({ property, reload }) {
       </>)}
     </div>
   );
+}
+
+// Open the customer's and sub's pages exactly as they see them (preview mode: read-only, nothing marked seen)
+function ViewAs({ req }) {
+  const pv = (path) => `${appBase()}#${path}?preview=1`;
+  const cust = [], sub = [];
+  const tenant = req.source === 'tenant report';
+  if (req.track_token) cust.push([tenant ? 'Tenant job tracker' : 'Job tracker', pv(`/track/${req.track_token}`)]);
+  req.estimates.filter((e) => e.status !== 'void').forEach((e) => cust.push([`Estimate #${e.number}${e.status === 'draft' ? ' (draft)' : ''}`, pv(`/e/${e.token}`)]));
+  req.invoices.filter((v) => v.status !== 'void').forEach((v) => cust.push([`${v.kind === 'deposit' ? 'Deposit' : 'Invoice'} #${v.number}${v.status === 'draft' ? ' (draft)' : ''}`, pv(`/i/${v.token}`)]));
+  const boards = new Map();
+  req.assignments.filter((a) => a.status !== 'withdrawn').forEach((a) => {
+    sub.push([`${a.subcontractors?.name || 'Sub'}: pricing page`, pv(`/s/${a.token}`)]);
+    if (a.subcontractors?.portal_token) boards.set(a.subcontractors.portal_token, a.subcontractors.name);
+  });
+  req.jobs.filter((j) => j.status !== 'cancelled').forEach((j) => sub.push([`${j.subcontractors?.name || 'Crew'}: work order`, pv(`/w/${j.token}`)]));
+  boards.forEach((name, t) => sub.push([`${name}: job board`, pv(`/sub/${t}`)]));
+  const Row = ({ label, list, none }) => (
+    <div style={{ marginTop: 10 }}><div className="small muted" style={{ fontWeight: 700 }}>{label}</div>
+      {list.length ? <div className="btns" style={{ marginTop: 6 }}>{list.map(([t, href]) => <a key={href} className="btn sm alt" href={href} target="_blank" rel="noopener noreferrer">{t} ↗</a>)}</div>
+        : <div className="small muted">{none}</div>}</div>);
+  return (
+    <details className="card noprint">
+      <summary><strong>See what they see</strong> <span className="small muted">open the customer's and sub's pages exactly as they look</span></summary>
+      <p className="small muted" style={{ margin: '8px 0 0' }}>Opens in a new tab, read-only. Nothing is marked as seen, and their buttons are turned off. Drafts show too, so you can check before sending.</p>
+      <Row label={tenant ? 'Tenant / landlord' : 'Customer'} list={cust} none="Nothing to show yet." />
+      <Row label="Sub" list={sub} none="No sub on this job yet." />
+    </details>);
 }
 
 // County record facts (filled automatically when the address is saved)

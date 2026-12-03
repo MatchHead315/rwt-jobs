@@ -1,6 +1,6 @@
 import { suggestParts, homeEquipment, partsSearchUrl } from './parts.js';
 import React, { useEffect, useRef, useState } from 'react';
-import { sb, portal, fmt$, fmtDate, fmtDateTime, telHref, mapHref, round2, CUSTOMER_STAGE, fmtVisit } from './lib.js';
+import { sb, portal, fmt$, fmtDate, fmtDateTime, telHref, mapHref, round2, CUSTOMER_STAGE, fmtVisit, isPreview, endPreview } from './lib.js';
 import { AddressInput } from './address.jsx';
 import { questionsFor, QuestionBlock, AnswerList } from './questions.jsx';
 import { PinPicker, SpotMap, navUrl } from './map.jsx';
@@ -27,8 +27,16 @@ function useLoad(fn, deps) {
   return [s, reload];
 }
 
+const PREVIEW_WHO = [[/^#\/track\//, 'the customer sees on their job tracker'], [/^#\/e\//, 'the customer sees on their estimate'], [/^#\/i\//, 'the customer sees on their invoice'],
+  [/^#\/s\//, 'the sub sees on their pricing page'], [/^#\/w\//, 'the sub sees on their work order'], [/^#\/sub\//, 'the sub sees on their job board'], [/^#\/t\//, 'the tenant sees']];
+function PreviewBanner() {
+  if (!isPreview()) return null;
+  const who = (PREVIEW_WHO.find(([re]) => re.test(window.location.hash)) || [0, 'they see'])[1];
+  return (<div className="previewbar noprint"><span><strong>Preview:</strong> exactly what {who}. Nothing is marked as seen, and buttons are turned off.</span>
+    <button className="link" onClick={() => { endPreview(); window.close(); }}>Close preview</button></div>);
+}
 function Shell({ title, children, narrow = true }) {
-  return (<><PublicBar title={title} /><div className={'wrap' + (narrow ? ' narrow' : '')}>{children}</div></>);
+  return (<><PreviewBanner /><PublicBar title={title} /><div className={'wrap' + (narrow ? ' narrow' : '')}>{children}</div></>);
 }
 
 // ---------- photos / videos attached to a request (via the tracker link) ----------

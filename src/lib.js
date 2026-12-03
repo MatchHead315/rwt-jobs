@@ -10,10 +10,28 @@ export const sb = createClient(SUPABASE_URL, SUPABASE_KEY, {
 });
 
 // Calls to the public portal (sub / customer / invoice / work order pages).
+// Owner preview: a public page opened from the job page with ?preview=1 shows exactly what the
+// customer or sub sees, without marking anything as seen and with every action turned off.
+// The flag sticks for the tab (sessionStorage), so links inside the preview stay in preview.
+export function isPreview() {
+  try {
+    if (/[?&]preview=1\b/.test(window.location.hash)) { sessionStorage.setItem('rwt_preview', '1'); return true; }
+    return sessionStorage.getItem('rwt_preview') === '1';
+  } catch { return false; }
+}
+export function endPreview() { try { sessionStorage.removeItem('rwt_preview'); } catch { /* ignore */ } }
+const PREVIEW_READS = /(_view|^sub_home|^public_config)$/;
 export async function portal(action, body = {}, fn = 'portal') {
+  let auth = SUPABASE_KEY;
+  if (fn === 'portal' && isPreview()) {
+    if (!PREVIEW_READS.test(action)) throw new Error("Preview only: buttons are turned off here so nothing happens for real.");
+    const { data } = await sb.auth.getSession();
+    if (data.session) auth = data.session.access_token;
+    body = { ...body, preview: true };
+  }
   const r = await fetch(`${SUPABASE_URL}/functions/v1/${fn}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` },
+    headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY, Authorization: `Bearer ${auth}` },
     body: JSON.stringify({ action, ...body }),
   });
   let data = {};
