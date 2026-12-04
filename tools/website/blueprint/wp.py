@@ -1,0 +1,174 @@
+#!/usr/bin/env python3
+"""Builds what goes into WordPress for the blueprint work (the site allows no scripts, so everything is HTML + CSS):
+
+  house.html   the click-through checklist house. One Custom HTML block, kept as the synced pattern "Checklist house"
+               so the home page and the full checklist page share it.
+  house.css    its styles            } both go in Appearance > Additional CSS
+  hero.css     blueprint behind the  }
+               home page headline
+
+How the house works: each room is a <details name="rwt-room"> (the shared name lets only one stay open).
+Its <summary> has no height of its own; the parts you tap are positioned over the drawing with percentages
+of the block's width, so they stay on their rooms at any size.
+  wide screens : name chips on the rooms, the chosen room's checks beside the drawing
+  phones       : "+" dots on the drawing and a 3 x 3 grid of room buttons under it, the checks below
+
+usage: wp.py <output folder>"""
+import html, os, sys
+from draw import section, SEC_ROOMS
+from rooms import ROOMS, OPEN, QUOTE, U
+
+ASSETS = 'https://matchhead315.github.io/rwt-jobs/site/'
+AR = 780.0 / 1072.0            # drawing height / width
+WIDE = 0.60                    # share of the block the drawing takes on wide screens
+BREAK = 960                    # px: at or below this the phone layout is used
+LEGEND = (6, 44, 6, 10)        # phone room buttons: gap above, button height, gap between rows, gap below
+e = html.escape
+
+
+def p(v):
+    s = ('%.3f' % v).rstrip('0').rstrip('.')
+    return '0' if s in ('-0', '') else s
+
+
+def house_html():
+    section()
+    rooms = ''
+    for key, chip, title, link, url, checks in ROOMS:
+        if key == 'attic':
+            url += '#whole-house-calendar'
+        lis = ''.join('<li><div class="rwt-ck"><b>%s</b><span>%s</span><em>%s</em></div></li>' % (e(t), e(w), e(f)) for t, w, f in checks)
+        rooms += """<details name="rwt-room" class="rwt-rm rwt-rm-%s"%s>
+<summary%s><span class="rwt-chip">%s</span><span class="rwt-dot" aria-hidden="true">+</span></summary>
+<div class="rwt-panel"><div class="rwt-ph"><b>%s</b><span>3 quick checks</span></div>
+<ul>%s</ul>
+<div class="rwt-pa"><a class="rwt-pbtn" href="%s">%s →</a><a class="rwt-plink" href="%s">Rather hand it off? Let's start fixing →</a></div></div>
+</details>
+""" % (key, ' open' if key == OPEN else '', ' class="rwt-l"' if SEC_ROOMS[key]['anchor'] == 'l' else '', e(chip), e(title), lis, url, e(link), QUOTE)
+    return """<div class="rwt-house">
+<div class="rwt-house-art"><div class="rwt-house-draw"><img src="%shouse-section.svg" alt="Drawing of a house with the front wall removed, showing each room" width="1072" height="780" loading="lazy" decoding="async"></div></div>
+%s</div>
+""" % (ASSETS, rooms)
+
+
+def room_css(A, phone):
+    out = ''
+    for n, (key, z) in enumerate(SEC_ROOMS.items()):
+        l, t, w, h = z['box']
+        out += '.rwt-rm-%s summary::before{left:%s%%;width:%s%%;margin-top:%s%%;padding-bottom:%s%%%s}\n' % (
+            key, p(l * A), p(w * A), p(t * A * AR), p(h * A * AR), ';transform:rotate(%sdeg)' % z['tilt'] if 'tilt' in z else '')
+        if 'box2' in z:
+            l, t, w, h = z['box2']
+            out += '.rwt-rm-%s summary::after{content:"";left:%s%%;width:%s%%;margin-top:%s%%;padding-bottom:%s%%;transform:rotate(-%sdeg)}\n' % (
+                key, p(l * A), p(w * A), p(t * A * AR), p(h * A * AR), z['tilt'])
+        if phone:
+            gap, bh, rowgap, _ = LEGEND
+            out += '.rwt-rm-%s .rwt-dot{left:%s%%;margin-top:%s%%}\n' % (key, p(z['dot'][0]), p(z['dot'][1] * AR))
+            out += '.rwt-rm-%s .rwt-chip{left:%s%%;top:%dpx}\n' % (key, p(2 + (n % 3) * 32.667), gap + (n // 3) * (bh + rowgap))
+        else:
+            out += '.rwt-rm-%s .rwt-chip{left:%s%%;margin-top:%s%%}\n' % (key, p(z['chip'][0] * A), p(z['chip'][1] * A * AR))
+    return out
+
+
+def house_css():
+    section()
+    gap, bh, rowgap, below = LEGEND
+    legend = gap + 3 * bh + 2 * rowgap + below
+    return """/* Checklist house: pick a room, see its checks (synced pattern "Checklist house") */
+.rwt-house,.rwt-house *,.rwt-house ::before,.rwt-house ::after{box-sizing:border-box}
+.rwt-house{position:relative;margin-top:36px !important;color:#000;text-align:left;line-height:1.4}
+.rwt-house::after{content:"";display:block;clear:both}
+.rwt-house-art{background:#000}
+.rwt-house-draw{position:relative;height:0;padding-bottom:%(ar)s%%;overflow:hidden}
+.rwt-house-draw img{position:absolute;top:0;left:0;display:block;width:100%%;height:100%%;max-width:none;margin:0;border:0}
+.rwt-house details{margin:0;padding:0;border:0}
+.rwt-house summary{display:block;height:0;margin:0;padding:0;list-style:none;cursor:pointer}
+.rwt-house summary::-webkit-details-marker{display:none}
+.rwt-house summary::before,.rwt-house summary::after{position:absolute;top:0;height:0;transition:background .15s}
+.rwt-house summary::before{content:""}
+.rwt-house summary:hover::before,.rwt-house summary:hover::after{background:rgba(255,255,255,.12)}
+.rwt-house details[open] summary::before,.rwt-house details[open] summary::after{background:rgba(255,255,255,.22);box-shadow:inset 0 0 0 2px #fff}
+.rwt-house summary:focus{outline:none}
+.rwt-house summary:focus-visible::before{outline:3px solid #fff;outline-offset:-3px}
+.rwt-house summary:focus-visible .rwt-chip{outline:3px solid #fff;outline-offset:2px}
+.rwt-chip{position:absolute;top:0;display:flex;align-items:center;white-space:nowrap;line-height:1;font-weight:800;text-transform:uppercase}
+.rwt-panel{background:#fff;border:2px solid #000;box-shadow:8px 8px 0 #000;color:#000}
+.rwt-ph{display:flex;justify-content:space-between;align-items:baseline;gap:12px;background:#000;color:#fff;padding:14px 20px}
+.rwt-ph b{font-size:22px;line-height:1.2;font-weight:900;letter-spacing:-.2px}
+.rwt-ph span{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#bbb;white-space:nowrap}
+.rwt-panel ul{list-style:none;margin:0;padding:6px 20px}
+.rwt-panel li{display:flex;align-items:flex-start;margin:0;padding:15px 0;border-bottom:1px solid #ddd}
+.rwt-panel li:last-child{border-bottom:0}
+.rwt-panel li::before{content:"";flex:none;width:20px;height:20px;margin:2px 12px 0 0;border:2px solid #000}
+.rwt-ck{flex:1;min-width:0}
+.rwt-ck b{display:block;font-size:17px;line-height:1.3;font-weight:800}
+.rwt-ck span{display:block;margin-top:3px;color:#444;font-size:14px;line-height:1.45}
+.rwt-ck em{display:inline-block;margin-top:8px;padding:3px 6px;border:1px solid #000;font-style:normal;font-size:11px;line-height:1.3;font-weight:700;letter-spacing:.08em;text-transform:uppercase;white-space:nowrap}
+.rwt-pa{padding:6px 20px 22px}
+.rwt-house a.rwt-pbtn,.rwt-house a.rwt-pbtn:hover,.rwt-house a.rwt-pbtn:focus{display:block;padding:15px 16px;background:#000;color:#fff;text-align:center;text-decoration:none;font-size:16px;line-height:1.3;font-weight:800}
+.rwt-house a.rwt-plink,.rwt-house a.rwt-plink:hover,.rwt-house a.rwt-plink:focus{display:block;margin-top:12px;color:#000;text-align:center;text-decoration:underline;font-size:14px;line-height:1.3;font-weight:700}
+@media (min-width:%(wide)dpx){
+.rwt-house-art{float:left;width:%(share)s%%}
+.rwt-house details{margin-left:%(panel)s%%}
+.rwt-chip{gap:6px;padding:4px 7px 4px 6px;background:#fff;color:#000;border:2px solid #fff;font-size:10.5px;letter-spacing:.06em;transform:translate(-50%%,-50%%);transition:background .15s,color .15s}
+.rwt-l .rwt-chip{transform:translateY(-50%%)}
+.rwt-chip::before{content:"+";font-size:1.3em;line-height:.75;font-weight:900;transition:transform .2s}
+.rwt-house summary:hover .rwt-chip,.rwt-house details[open] .rwt-chip{background:#000;color:#fff}
+.rwt-house details[open] .rwt-chip::before{transform:rotate(45deg)}
+.rwt-dot{display:none}
+%(rooms_wide)s}
+@media (max-width:%(narrow)dpx){
+.rwt-house{max-width:560px !important;margin-top:22px !important}
+.rwt-house-art{padding-bottom:%(legend)dpx}
+.rwt-chip{justify-content:center;width:30.667%%;height:%(bh)dpx;margin-top:%(ar)s%%;background:#000;color:#fff;border:1.5px solid rgba(255,255,255,.75);font-size:12px;letter-spacing:.05em}
+.rwt-house details[open] .rwt-chip{background:#fff;color:#000;border-color:#fff}
+.rwt-dot{position:absolute;top:0;display:flex;align-items:center;justify-content:center;width:17px;height:17px;border-radius:50%%;background:#fff;color:#000;font-size:14px;line-height:1;font-weight:900;transform:translate(-50%%,-50%%);box-shadow:0 0 0 2.5px rgba(255,255,255,.28)}
+.rwt-house details[open] .rwt-dot{background:#000;color:#fff;box-shadow:0 0 0 2px #fff;transform:translate(-50%%,-50%%) rotate(45deg)}
+.rwt-panel{margin:16px 8px 0 0}
+.rwt-ph{padding:12px 16px}
+.rwt-ph b{font-size:20px}
+.rwt-panel ul{padding:2px 16px}
+.rwt-panel li{padding:12px 0}
+.rwt-ck{display:flex;align-items:center}
+.rwt-ck b{flex:1;font-size:15.5px}
+.rwt-ck span{display:none}
+.rwt-ck em{flex:none;margin:0 0 0 12px}
+.rwt-pa{padding:4px 16px 16px}
+%(rooms_narrow)s}
+@media (prefers-reduced-motion:reduce){
+.rwt-house summary::before,.rwt-house summary::after,.rwt-chip,.rwt-chip::before{transition:none}
+}
+""" % dict(ar=p(AR * 100), wide=BREAK + 1, narrow=BREAK, share=p(WIDE * 100), panel=p(WIDE * 100 + 30 / 11.0),
+           legend=legend, bh=bh, rooms_wide=room_css(WIDE, False), rooms_narrow=room_css(1.0, True))
+
+
+SCRIM = 'radial-gradient(ellipse %s at 50%% 50%%,rgba(0,0,0,.84) 0%%,rgba(0,0,0,.66) 50%%,rgba(0,0,0,%s) 100%%)'
+
+
+def hero_css(sel='.rwt-hero'):
+    art = 'url(%shouse-elevation.svg)' % ASSETS
+    return """/* Home: house blueprint behind the headline. The drawing is as tall as the section and sits on its bottom edge (on small phones it is sized so the whole house fits across); a soft dark oval keeps the words readable */
+%(sel)s{background-image:%(wide)s,%(art)s;background-repeat:no-repeat,repeat-x;background-position:center,center bottom;background-size:100%% 100%%,auto 100%%}
+%(sel)s .is-style-outline .wp-block-button__link{background-color:#000 !important}
+%(sel)s p.rwt-d4{display:table;padding:3px 10px;background:#000}
+@media (max-width:700px){
+%(sel)s{background-image:%(phone)s,%(art)s}
+}
+@media (max-width:480px){
+%(sel)s{background-size:100%% 100%%,%(fit)s%% auto}
+}
+@media (prefers-reduced-motion:reduce){
+%(sel)s{background-image:%(wide)s,%(still)s}
+}
+@media (prefers-reduced-motion:reduce) and (max-width:700px){
+%(sel)s{background-image:%(phone)s,%(still)s}
+}
+""" % dict(still='url(%shouse-elevation-still.svg)' % ASSETS, fit=p(2400 / 528.0 * 92), sel=sel, art=art, wide=SCRIM % ('46% 66%', '0'), phone=SCRIM % ('95% 64%', '.28'))
+
+
+if __name__ == '__main__':
+    dest = sys.argv[1]
+    os.makedirs(dest, exist_ok=True)
+    for name, body in (('house.html', house_html()), ('house.css', house_css()), ('hero.css', hero_css())):
+        open(os.path.join(dest, name), 'w').write(body)
+        print(name, len(body), 'bytes')
