@@ -358,3 +358,73 @@ details.adddetails .card { border: 0; padding: 10px 0 0; margin: 0; }
 .sbhandle:hover { background: var(--accent-hi); transform: scale(1.06); }
 .sbhandle .sbi { width: 16px; height: 16px; flex-basis: 16px; }
 @media (max-width: 700px) { .sbhandle { display: none; } }
+
+/* ---------- black and white glassy screens (office Today screen and the two sign-in screens) ----------
+   Blueprint house drawings sit faded behind frosted glass cards; main buttons are solid white. */
+.glassy {
+  --glass: linear-gradient(150deg, rgba(18,18,18,.8), rgba(6,6,6,.72));
+  --edge: rgba(255,255,255,.85);
+  min-height: 100vh; color: #fff; background-color: #000;
+  background-image:
+    linear-gradient(rgba(0,0,0,.62), rgba(0,0,0,.62)),
+    var(--bp-section, none), var(--bp-elev, none),
+    linear-gradient(rgba(255,255,255,.045) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.045) 1px, transparent 1px);
+  background-size: 100% 100%, auto 70vh, auto 38vh, 40px 40px, 40px 40px;
+  background-position: 0 0, right 2% bottom 4vh, left bottom, 0 0, 0 0;
+  background-repeat: no-repeat, no-repeat, repeat-x, repeat, repeat;
+  background-attachment: fixed;
+}
+.glassy-login { background-size: 100% 100%, 0 0, auto 62vh, 40px 40px, 40px 40px; background-position: 0 0, 0 0, center bottom, 0 0, 0 0; }
+.glassy a, .glassy button.link, .glassy h1, .glassy h2, .glassy h3 { color: #fff; }
+.glassy .muted { color: rgba(255,255,255,.75); }
+.glassy .navrow { background: rgba(0,0,0,.55); border-bottom: 1px solid rgba(255,255,255,.18); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+.glassy .backbtn { background: #000; color: #fff; border: 1.5px solid #fff; border-radius: 12px; }
+.glassy .backbtn:hover { background: #fff; color: #000; }
+.glassy .sitelink { color: #fff; }
+.glassy .btn { background: #fff; color: #000; border: 1.5px solid #fff; border-radius: 12px; box-shadow: 0 10px 30px rgba(255,255,255,.12); }
+.glassy .btn.alt { background: #000; color: #fff; box-shadow: none; }
+.glassy .btn.danger { background: #000; color: #ff8a8a; border-color: #ff8a8a; }
+.glassy input, .glassy select, .glassy textarea { background: rgba(0,0,0,.45); color: #fff; border: 1.5px solid rgba(255,255,255,.35); border-radius: 12px; padding: 12px 14px; }
+.glassy input:focus, .glassy select:focus, .glassy textarea:focus { outline: none; border-color: #fff; box-shadow: 0 0 0 4px rgba(255,255,255,.16); }
+.glassy input::placeholder { color: rgba(255,255,255,.5); }
+.glassy .err { background: rgba(176,0,32,.25); color: #ffd6dc; border-color: #ff8a8a; border-radius: 12px; }
+.glassy .ok { background: rgba(10,122,47,.25); color: #d6ffe2; border-color: #7be09d; border-radius: 12px; }
+/* the glass */
+.glassy .glasscard, .glassy .tile, .glassy .bigcard, .glassy .card, .glassy .list a.req {
+  background: var(--glass); border: 1.5px solid var(--edge); border-radius: 20px; color: #fff;
+  backdrop-filter: blur(22px) saturate(110%); -webkit-backdrop-filter: blur(22px) saturate(110%);
+  box-shadow: 0 30px 80px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.45);
+}
+/* Today screen */
+.glassy .wrap.owner { max-width: 1060px; }
+.glassy .tile.dark { background: #fff; color: #000; border-color: #fff; }
+.glassy .bighead { color: #fff; }
+.glassy .bigcard:hover { background: linear-gradient(150deg, rgba(40,40,40,.85), rgba(14,14,14,.78)); }
+.glassy .bigcard.thin { border-width: 1px; border-color: rgba(255,255,255,.5); border-radius: 16px; }
+.glassy .bigcard.quiet { border-style: dashed; color: rgba(255,255,255,.75); }
+.glassy .badge { border-color: #fff; color: #fff; border-radius: 6px; }
+.glassy .badge.urgent, .glassy .badge.solid { background: #fff; color: #000; border-color: #fff; }
+.glassy .list a.req { padding: 14px 16px; border-width: 1px; border-color: rgba(255,255,255,.5); border-radius: 16px; }
+.glassy .list a.req:hover { border-color: #fff; }
+.glassy .card .spread { border-bottom-color: rgba(255,255,255,.15) !important; }
+/* the sidebar's white tab can't run into a dark page, so it becomes a pill */
+.glassy .side .sbitem.on { margin-right: var(--sb-pad); border-radius: 15px; box-shadow: none; }
+.glassy .side .sbitem.on::before, .glassy .side .sbitem.on::after { display: none; }
+.glassy .side .sidein { background: linear-gradient(180deg, rgba(28,28,28,.82), rgba(4,4,4,.9)); box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.55), 0 30px 80px rgba(0,0,0,.6);
+  backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px); }
+/* sign-in screens: one glass card */
+.glassy-login .wrap.narrow, .glassy-login .wrap > .narrow { max-width: 500px; margin: 36px auto 60px; padding: 34px 32px; }
+.glassy-login .wrap:has(> .glasscard) { padding-top: 8px; }
+.glassy-login h1 { font-size: 1.9rem; letter-spacing: -.02em; }
+.glassy-login .tabs { padding: 4px; border-radius: 14px; background: rgba(0,0,0,.35); gap: 4px; }
+.glassy-login .tabs .btn { flex: 1; border: 0; box-shadow: none; }
+.glassy-login .tabs .btn.alt { background: transparent; }
+.glassy-login .btns .btn { width: 100%; padding: 14px 18px; }
+@media (max-width: 700px) {
+  .glassy { background-size: 100% 100%, auto 42vh, auto 24vh, 40px 40px, 40px 40px; background-attachment: scroll; }
+  .glassy-login { background-size: 100% 100%, 0 0, auto 30vh, 40px 40px, 40px 40px; }
+  .glassy-login .wrap.narrow, .glassy-login .wrap > .narrow { margin: 18px 0 40px; padding: 24px 18px; }
+  .glassy .tabbar { background: rgba(0,0,0,.82); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); border-top: 1px solid rgba(255,255,255,.35); }
+  .glassy .bigbtn { width: 100%; }
+}
+.glassy .side input { background: none; border: 0; border-radius: 0; padding: 0; box-shadow: none; }

@@ -45,10 +45,10 @@ function TabBar({ onMore, moreOpen }) {
     </nav>
   );
 }
-export function Page({ children }) {
+export function Page({ children, glassy = false }) {
   const [drawer, setDrawer] = useState(false);
   return (
-    <div className="shell">
+    <div className={'shell' + (glassy ? ' glassy' : '')}>
       <Sidebar open={drawer} onClose={() => setDrawer(false)} />
       <div className="shellmain">
         <OwnerBar /><NavRow /><div className="wrap owner">{children}</div>
@@ -106,10 +106,10 @@ export function Login() {
     else setSent(true);
   };
   return (
-    <>
+    <div className="glassy glassy-login">
       <div className="bar"><a className="brand brandlink" href={SITE_URL} title="Back to runningwithtoolshandyman.com"><img src={LOGO_URL} alt="" className="brandlogo" /><span>Running With Tools<small>Office sign in</small></span></a></div>
       <NavRow top />
-      <div className="wrap narrow">
+      <div className="wrap narrow glasscard">
         <h1>Sign in</h1>
         <button className="btn" style={{ width: '100%', marginBottom: 18 }} onClick={async () => {
           setErr('');
@@ -132,7 +132,7 @@ export function Login() {
           </form>)}
         <p className="small muted" style={{ marginTop: 30 }}>Homeowners and realtors: <a href="#/portal">sign in to your portal here</a>, or <a href="#/quote">request a quote</a>.</p>
       </div>
-    </>
+    </div>
   );
 }
 
@@ -205,7 +205,7 @@ export function Dashboard() {
     .filter((r) => !search || JSON.stringify([r.number, r.customers?.name, r.customers?.phone, r.properties?.address, r.description]).toLowerCase().includes(search.toLowerCase()));
   const where = (r) => `${r.properties?.address || ''}${r.properties?.town ? ', ' + r.properties.town : ''}`;
   return (
-    <Page>
+    <Page glassy>
       <div className="spread"><h1 style={{ margin: 0 }}>Today</h1><a className="btn" href="#/new">+ New request</a></div>
       {err && <div className="err">{err}</div>}
       {!rows ? <p>Loading…</p> : (<>
