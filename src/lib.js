@@ -74,3 +74,15 @@ export const CUSTOMER_STAGE = {
   approved: 'Approved', scheduled: 'Scheduled', in_progress: 'In progress', complete: 'Complete', paid: 'Paid', cancelled: 'Cancelled',
 };
 export const fmtVisit = (date, win) => (date ? `${fmtDate(date)}${win ? ', ' + win : ''}` : '');
+
+// The job list's filters: [key, label, statuses]. The dashboard and the sidebar both use them.
+export const FILTERS = [
+  ['open', 'Open', ['new', 'assigned', 'priced', 'estimate_sent', 'approved', 'scheduled', 'in_progress', 'completed', 'invoiced']],
+  ['new', 'New', ['new']],
+  ['pricing', 'Pricing', ['assigned', 'priced']],
+  ['estimate', 'Estimate out', ['estimate_sent']],
+  ['schedule', 'To schedule', ['approved']],
+  ['active', 'Scheduled', ['scheduled', 'in_progress']],
+  ['bill', 'To bill / collect', ['completed', 'invoiced']],
+  ['done', 'Done', ['paid', 'closed', 'cancelled']],
+];

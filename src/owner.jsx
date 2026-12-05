@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  sb, link, appBase, fmt$, fmtDate, fmtDateTime, telHref, smsHref, mailHref, mapHref, round2, lineTotal, totalsFor, STATUS_LABEL, CUSTOMER_STAGE, fmtVisit,
+  sb, link, appBase, fmt$, fmtDate, fmtDateTime, telHref, smsHref, mailHref, mapHref, round2, lineTotal, totalsFor, STATUS_LABEL, CUSTOMER_STAGE, fmtVisit, FILTERS,
 } from './lib.js';
 import { AddressBlock, NameFields, joinAddress, splitAddress } from './address.jsx';
 import { suggestParts, partsSearchUrl } from './parts.js';
@@ -8,6 +8,7 @@ import { questionsFor, QuestionBlock, AnswerList } from './questions.jsx';
 import { MediaGrid } from './public.jsx';
 import { SpotMap, navUrl, crowMiles } from './map.jsx';
 import { NavRow } from './nav.jsx';
+import { Sidebar } from './sidebar.jsx';
 
 // ---------------- shared bits ----------------
 const SITE_URL = 'https://runningwithtoolshandyman.com/';
@@ -30,25 +31,32 @@ function OwnerBar() {
     </div>
   );
 }
-// Phone-only bottom tab bar (top menu is hidden on small screens).
-function TabBar() {
+// Phone-only bottom tab bar (the sidebar is tucked away on small screens; "More" slides it in).
+function TabBar({ onMore, moreOpen }) {
   const h = window.location.hash;
-  const [more, setMore] = useState(false);
-  const on = (p) => (p === '/' ? h === '' || h === '#/' || h.startsWith('#/request') : h.startsWith('#' + p)) ? ' on' : '';
-  return (<>
-    {more && (<div className="tabmore" onClick={() => setMore(false)}>
-      <a href="#/people">Clients (homeowners, realtors)</a><a href="#/settings">Settings</a>
-      <a href={SITE_URL}>Website</a><button onClick={() => sb.auth.signOut()}>Sign out</button></div>)}
+  const on = (p) => (p === '/' ? h === '' || h === '#/' || h.startsWith('#/?') || h.startsWith('#/request') : h.startsWith('#' + p)) ? ' on' : '';
+  return (
     <nav className="tabbar noprint">
       <a className={'tab' + on('/')} href="#/"><span className="ti">⌂</span>Today</a>
       <a className={'tab' + on('/new')} href="#/new"><span className="ti">＋</span>New</a>
       <a className={'tab' + on('/inspection')} href="#/inspections"><span className="ti">☰</span>Inspect</a>
       <a className={'tab' + on('/subs')} href="#/subs"><span className="ti">⚒</span>Subs</a>
-      <button className={'tab' + (more ? ' on' : '')} onClick={() => setMore(!more)}><span className="ti">⋯</span>More</button>
+      <button className={'tab' + (moreOpen ? ' on' : '')} onClick={onMore} aria-expanded={moreOpen}><span className="ti">⋯</span>More</button>
     </nav>
-  </>);
+  );
 }
-export const Page = ({ children }) => (<><OwnerBar /><NavRow /><div className="wrap owner">{children}</div><TabBar /></>);
+export function Page({ children }) {
+  const [drawer, setDrawer] = useState(false);
+  return (
+    <div className="shell">
+      <Sidebar open={drawer} onClose={() => setDrawer(false)} />
+      <div className="shellmain">
+        <OwnerBar /><NavRow /><div className="wrap owner">{children}</div>
+        <TabBar moreOpen={drawer} onMore={() => setDrawer(!drawer)} />
+      </div>
+    </div>
+  );
+}
 
 export async function q(promise) {
   const { data, error } = await promise;
@@ -155,16 +163,6 @@ function PasswordCard() {
 }
 
 // ---------------- Dashboard ----------------
-const FILTERS = [
-  ['open', 'Open', ['new', 'assigned', 'priced', 'estimate_sent', 'approved', 'scheduled', 'in_progress', 'completed', 'invoiced']],
-  ['new', 'New', ['new']],
-  ['pricing', 'Pricing', ['assigned', 'priced']],
-  ['estimate', 'Estimate out', ['estimate_sent']],
-  ['schedule', 'To schedule', ['approved']],
-  ['active', 'Scheduled', ['scheduled', 'in_progress']],
-  ['bill', 'To bill / collect', ['completed', 'invoiced']],
-  ['done', 'Done', ['paid', 'closed', 'cancelled']],
-];
 
 export function Dashboard() {
   const [rows, setRows] = useState(null);
@@ -172,6 +170,19 @@ export function Dashboard() {
   const [filter, setFilter] = useState('open');
   const [search, setSearch] = useState('');
   const [showAll, setShowAll] = useState(false);
+  const [jump, setJump] = useState(0); // bumped when the sidebar asks for the job list, to scroll down to it
+  // The sidebar's stage links and search box open the job list here: #/?f=pricing or #/?f=open&q=smith
+  useEffect(() => {
+    const read = () => {
+      const p = new URLSearchParams(window.location.hash.split('?')[1] || '');
+      const f = p.get('f');
+      if (!f || !FILTERS.some((x) => x[0] === f)) return;
+      setFilter(f); setSearch(p.get('q') || ''); setShowAll(true); setJump((n) => n + 1);
+    };
+    read();
+    window.addEventListener('hashchange', read);
+    return () => window.removeEventListener('hashchange', read);
+  }, []);
   useEffect(() => {
     (async () => {
       try {
@@ -187,6 +198,7 @@ export function Dashboard() {
       } catch (e) { setErr(e.message); }
     })();
   }, []);
+  useEffect(() => { if (jump && rows) document.getElementById('alljobs')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, [jump, !!rows]);
   const counts = useMemo(() => Object.fromEntries(FILTERS.map(([k, , st]) => [k, (rows || []).filter((r) => st.includes(r.status)).length])), [rows]);
   const board = useMemo(() => buildBoard(rows || []), [rows]);
   const shown = (rows || []).filter((r) => FILTERS.find((f) => f[0] === filter)[2].includes(r.status))
@@ -228,7 +240,7 @@ export function Dashboard() {
             <div className="bigmain"><div><strong>{what}</strong></div><div className="small muted">#{r.number} · {r.customers?.name} · {where(r)}</div></div>
           </a>))}
         <div className="btns" style={{ marginTop: 28 }}><button className="btn alt" onClick={() => setShowAll(!showAll)}>{showAll ? 'Hide all jobs' : `All jobs (${rows.length})`}</button></div>
-        {showAll && (<div style={{ marginTop: 14 }}>
+        {showAll && (<div id="alljobs" style={{ marginTop: 14, scrollMarginTop: 16 }}>
           <div className="tabs">{FILTERS.map(([k, label]) => <button key={k} className={'btn sm' + (filter === k ? '' : ' alt')} onClick={() => setFilter(k)}>{label} ({counts[k] || 0})</button>)}</div>
           <input placeholder="Search name, phone, address, job #" value={search} onChange={(e) => setSearch(e.target.value)} style={{ marginBottom: 12 }} />
           {!shown.length ? <p className="muted">Nothing here.</p> : (
