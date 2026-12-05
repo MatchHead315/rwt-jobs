@@ -1,0 +1,207 @@
+// The office sidebar: a glassy panel down the left side of every owner screen.
+// On a computer it is always there and folds down to a narrow strip of icons (the choice is remembered).
+// On a phone it stays out of the way and slides in from the left when "More" is tapped in the bottom bar.
+import React, { useEffect, useRef, useState } from 'react';
+import { sb, link, FILTERS } from './lib.js';
+
+const SITE_URL = 'https://runningwithtoolshandyman.com/';
+const LOGO_URL = 'https://runningwithtoolshandyman.com/wp-content/uploads/2023/01/my-project-12.png?w=96';
+const FOLD_KEY = 'rwt_sidebar_folded';
+
+// Simple line icons (24 x 24).
+const PATHS = {
+  today: 'M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z',
+  plus: 'M12 5v14M5 12h14',
+  inspect: 'M9 4h6v3H9zM7 5.5H5.5A1.5 1.5 0 0 0 4 7v12.5A1.5 1.5 0 0 0 5.5 21h13a1.5 1.5 0 0 0 1.5-1.5V7a1.5 1.5 0 0 0-1.5-1.5H17M8 12.5l2.5 2.5L16 10',
+  subs: 'M14.5 6.5a4 4 0 0 0-5.2 5.2L4 17l3 3 5.3-5.3a4 4 0 0 0 5.2-5.2L15 12l-3-3z',
+  clients: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c.6-3.5 3.2-5.5 6.5-5.5s5.9 2 6.5 5.5M16 4.3a3.5 3.5 0 0 1 0 6.4M18 14.8c1.9.7 3.2 2.5 3.5 5.2',
+  settings: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z',
+  search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4',
+  left: 'M14.5 6 8.5 12l6 6',
+  right: 'M9.5 6l6 6-6 6',
+  down: 'M6 9.5l6 6 6-6',
+  link: 'M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1',
+  globe: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3c2.5 2.5 3.5 5.5 3.5 9s-1 6.5-3.5 9c-2.5-2.5-3.5-5.5-3.5-9s1-6.5 3.5-9z',
+  out: 'M15 4h3.5A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5H15M10 16l4-4-4-4M14 12H4',
+  dots: 'M5 12h.01M12 12h.01M19 12h.01',
+};
+const Icon = ({ name }) => (
+  <svg className="sbi" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={PATHS[name]} /></svg>
+);
+
+// Main screens. `match` says which addresses light each one up.
+const NAV = [
+  { href: '#/', label: 'Jobs', icon: 'today', match: (h) => h === '' || h === '/' || h.startsWith('/?') || h.startsWith('/request') },
+  { href: '#/new', label: 'New request', icon: 'plus', match: (h) => h.startsWith('/new') },
+  { href: '#/inspections', label: 'Inspections', icon: 'inspect', match: (h) => h.startsWith('/inspection') },
+  { href: '#/subs', label: 'Subs', icon: 'subs', match: (h) => h.startsWith('/subs') },
+  { href: '#/people', label: 'Clients', icon: 'clients', match: (h) => h.startsWith('/people') },
+  { href: '#/settings', label: 'Settings', icon: 'settings', match: (h) => h.startsWith('/settings') },
+];
+
+// The stages listed under "Jobs", each with its own colour dot. Keys are the dashboard's filters.
+const STAGES = [
+  ['new', '#f5b83d'],
+  ['pricing', '#7aa7ff'],
+  ['estimate', '#b18cff'],
+  ['schedule', '#ff8a5c'],
+  ['active', '#3fd68f'],
+  ['bill', '#ff5c8a'],
+];
+
+function useHashPath() {
+  const get = () => window.location.hash.replace(/^#/, '');
+  const [h, setH] = useState(get());
+  useEffect(() => {
+    const on = () => setH(get());
+    window.addEventListener('hashchange', on);
+    return () => window.removeEventListener('hashchange', on);
+  }, []);
+  return h;
+}
+
+// How many open jobs sit at each stage. Loaded once per visit, then refreshed when a screen changes.
+function useStageCounts(h) {
+  const [counts, setCounts] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    sb.from('requests').select('status').limit(2000).then(({ data, error }) => {
+      if (!alive || error || !Array.isArray(data)) return;
+      setCounts(Object.fromEntries(FILTERS.map(([k, , st]) => [k, data.filter((r) => st.includes(r.status)).length])));
+    });
+    return () => { alive = false; };
+  }, [h.split('?')[0]]);
+  return counts;
+}
+
+function useEmail() {
+  const [email, setEmail] = useState('');
+  useEffect(() => { sb.auth.getSession().then(({ data }) => setEmail(data.session?.user?.email || '')); }, []);
+  return email;
+}
+const initials = (email) => {
+  const name = (email || '').split('@')[0].split(/[._-]+/).filter(Boolean);
+  return ((name[0] || '?')[0] + (name[1] ? name[1][0] : '')).toUpperCase();
+};
+
+// open / onClose: the phone drawer. On a computer the sidebar is always shown and these do nothing.
+export function Sidebar({ open = false, onClose = () => {} }) {
+  const h = useHashPath();
+  const counts = useStageCounts(h);
+  const email = useEmail();
+  const [folded, setFolded] = useState(() => { try { return localStorage.getItem(FOLD_KEY) === '1'; } catch { return false; } });
+  const [jobsOpen, setJobsOpen] = useState(true);
+  const [menu, setMenu] = useState(false);
+  const [term, setTerm] = useState('');
+  const [copied, setCopied] = useState(false);
+  const searchRef = useRef(null);
+  const isFolded = folded && !open; // the phone drawer always opens full width
+
+  const fold = (v) => { setFolded(v); try { localStorage.setItem(FOLD_KEY, v ? '1' : '0'); } catch { /* ignore */ } };
+
+  // Ctrl+K (or Cmd+K on a Mac) jumps to the search box from anywhere.
+  useEffect(() => {
+    const key = (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        if (folded) fold(false);
+        setTimeout(() => searchRef.current?.focus(), 30);
+      }
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, [folded]);
+
+  useEffect(() => { onClose(); setMenu(false); }, [h]); // close the phone drawer once a screen is picked
+
+  const search = (e) => {
+    e.preventDefault();
+    const t = term.trim();
+    window.location.hash = '/?' + new URLSearchParams(t ? { f: 'open', q: t } : { f: 'open' }).toString();
+  };
+  const copyQuote = async () => {
+    try { await navigator.clipboard.writeText(link('/quote')); setCopied(true); setTimeout(() => setCopied(false), 1800); } catch { /* ignore */ }
+  };
+  const params = new URLSearchParams(h.split('?')[1] || '');
+  const onDash = h === '' || h === '/' || h.startsWith('/?');
+  const openCount = counts ? counts.open : null;
+  const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || '');
+
+  return (<>
+    {open && <div className="sbback" onClick={onClose} aria-hidden="true" />}
+    <aside className={'side noprint' + (isFolded ? ' folded' : '') + (open ? ' open' : '')} aria-label="Office menu">
+      <div className="sidein">
+        <div className="sbhead">
+          <a className="sblogo" href={SITE_URL} title="Back to runningwithtoolshandyman.com"><img src={LOGO_URL} alt="" /></a>
+          <div className="sbname"><strong>Running With Tools</strong><span>Jobs office</span></div>
+          <button type="button" className="sbfold" onClick={() => (open ? onClose() : fold(!folded))}
+            aria-label={open ? 'Close menu' : (folded ? 'Open sidebar' : 'Fold sidebar')} title={open ? 'Close menu' : (folded ? 'Open sidebar' : 'Fold sidebar')}>
+            <Icon name={isFolded ? 'right' : 'left'} />
+          </button>
+        </div>
+
+        {isFolded ? (
+          <button type="button" className="sbitem sbsearchbtn" title="Search jobs" aria-label="Search jobs" onClick={() => { fold(false); setTimeout(() => searchRef.current?.focus(), 30); }}><Icon name="search" /></button>
+        ) : (
+          <form className="sbsearch" onSubmit={search} role="search">
+            <Icon name="search" />
+            <input ref={searchRef} value={term} onChange={(e) => setTerm(e.target.value)} placeholder="Search jobs…" aria-label="Search jobs by name, phone, address or job number" />
+            <kbd>{isMac ? '⌘K' : 'Ctrl K'}</kbd>
+          </form>
+        )}
+
+        <div className="sbscroll">
+          <nav className="sbnav">
+            {NAV.map((n) => {
+              const on = n.match(h) && !(n.href === '#/' && params.get('f') && params.get('f') !== 'open');
+              const badge = n.href === '#/' && counts && counts.new ? counts.new : 0;
+              return (
+                <a key={n.href} href={n.href} className={'sbitem' + (on ? ' on' : '')} aria-current={on ? 'page' : undefined} title={isFolded ? n.label : undefined}>
+                  <Icon name={n.icon} /><span className="sblabel">{n.label}</span>
+                  {badge > 0 && <span className="sbbadge" title={`${badge} new request${badge === 1 ? '' : 's'}`}>{badge}</span>}
+                </a>
+              );
+            })}
+          </nav>
+
+          <div className="sbsec">
+            {isFolded ? <div className="sbrule" /> : (
+              <button type="button" className="sbsechead" onClick={() => setJobsOpen(!jobsOpen)} aria-expanded={jobsOpen}>
+                <span>By stage{openCount != null ? ` · ${openCount} open` : ''}</span><Icon name={jobsOpen ? 'down' : 'right'} />
+              </button>
+            )}
+            {(jobsOpen || isFolded) && STAGES.map(([k, color]) => {
+              const label = FILTERS.find((f) => f[0] === k)[1];
+              const on = onDash && params.get('f') === k;
+              return (
+                <a key={k} href={`#/?f=${k}`} className={'sbstage' + (on ? ' on' : '')} title={isFolded ? `${label} (${counts ? counts[k] : '…'})` : undefined}>
+                  <span className="sbdot" style={{ background: color, boxShadow: `0 0 10px ${color}88` }} />
+                  <span className="sblabel">{label}</span>
+                  <span className="sbcount">{counts ? counts[k] : '…'}</span>
+                </a>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="sbcard" title={isFolded ? 'Copy the homeowner quote form link' : undefined}>
+          <button type="button" className="sbring" onClick={copyQuote} aria-label="Copy the homeowner quote form link"><Icon name="link" /></button>
+          <div className="sbcardtext"><strong>Quote form</strong><span>{copied ? 'Link copied' : 'For homeowners'}</span></div>
+          <button type="button" className="sbcardbtn" onClick={copyQuote}>{copied ? 'Copied' : 'Copy'}</button>
+        </div>
+
+        <div className="sbuser">
+          <button type="button" className="sbavatar" title={email} onClick={() => setMenu(!menu)} aria-label="Account menu" aria-expanded={menu}>{initials(email)}<i /></button>
+          <div className="sbwho"><strong>Owner</strong><span>{email}</span></div>
+          <button type="button" className="sbmore" onClick={() => setMenu(!menu)} tabIndex={-1} aria-hidden="true"><Icon name="dots" /></button>
+          {menu && (
+            <div className="sbmenu" role="menu">
+              <a href={SITE_URL} role="menuitem"><Icon name="globe" />Go to the website</a>
+              <button type="button" role="menuitem" onClick={() => sb.auth.signOut()}><Icon name="out" />Sign out</button>
+            </div>
+          )}
+        </div>
+      </div>
+    </aside>
+  </>);
+}
