@@ -40,13 +40,13 @@ const NAV = [
 ];
 
 // The stages listed under "Jobs", each with its own colour dot. Keys are the dashboard's filters.
-const STAGES = [
-  ['new', '#f5b83d'],
-  ['pricing', '#7aa7ff'],
-  ['estimate', '#b18cff'],
-  ['schedule', '#ff8a5c'],
-  ['active', '#3fd68f'],
-  ['bill', '#ff5c8a'],
+const STAGES = [ // white through to the dark blue accent, in the order a job moves
+  ['new', '#ffffff'],
+  ['pricing', '#c9d3ee'],
+  ['estimate', '#93a6dc'],
+  ['schedule', '#6080cf'],
+  ['active', '#3d5fd0'],
+  ['bill', '#1e3a8a'],
 ];
 
 function useHashPath() {
@@ -130,6 +130,11 @@ export function Sidebar({ open = false, onClose = () => {} }) {
   return (<>
     {open && <div className="sbback" onClick={onClose} aria-hidden="true" />}
     <aside className={'side noprint' + (isFolded ? ' folded' : '') + (open ? ' open' : '')} aria-label="Office menu">
+      {!open && (
+        <button type="button" className="sbhandle" onClick={() => fold(!folded)} aria-label={folded ? 'Open sidebar' : 'Fold sidebar'} title={folded ? 'Open sidebar' : 'Fold sidebar'}>
+          <Icon name={folded ? 'right' : 'left'} />
+        </button>
+      )}
       <div className="sidein">
         <div className="sbhead">
           <a className="sblogo" href={SITE_URL} title="Back to runningwithtoolshandyman.com"><img src={LOGO_URL} alt="" /></a>
@@ -175,7 +180,7 @@ export function Sidebar({ open = false, onClose = () => {} }) {
               const on = onDash && params.get('f') === k;
               return (
                 <a key={k} href={`#/?f=${k}`} className={'sbstage' + (on ? ' on' : '')} title={isFolded ? `${label} (${counts ? counts[k] : '…'})` : undefined}>
-                  <span className="sbdot" style={{ background: color, boxShadow: `0 0 10px ${color}88` }} />
+                  <span className="sbdot" style={{ background: color, boxShadow: `0 0 8px ${color}66` }} />
                   <span className="sblabel">{label}</span>
                   <span className="sbcount">{counts ? counts[k] : '…'}</span>
                 </a>
