@@ -8,12 +8,16 @@
   house-elevation-still.svg  the same sheet already drawn. The page's CSS swaps to this one for visitors who have
                        "reduce motion" turned on (a media query inside an image file is not reliable for that).
   house-section.svg    the checklist house (front wall removed). White lines, no motion.
+  house-section-draw.svg  the same cut-away house drawing itself in once (glassy screens in the app and behind
+                       the home page's "What needs fixing?" cards).
 
 usage: site.py <output folder>"""
 import os, sys
 from draw import Dwg, elevation, section, ELEV_TIMING, f2
 
 GREY = '#8f8f8f'
+SEC_TIMING = {'ground': (0, 0.9), 'cut': (0.2, 1.4), 'attic': (0.7, 1.2), 'bed': (0.9, 1.2), 'bath': (1.0, 1.2), 'kit': (1.1, 1.2),
+              'laun': (1.2, 1.2), 'gar': (1.3, 1.3), 'deck': (1.5, 1.1), 'det': (1.7, 1.4), 'tex': (2.0, 1.4), 'lead': (2.6, 1.0), 'title': (2.8, 1.4)}
 
 
 def anim(attr, a, b, delay, dur, spline):
@@ -47,6 +51,7 @@ if __name__ == '__main__':
     os.makedirs(dest, exist_ok=True)
     for name, body in (('house-elevation.svg', emit(elevation(), ELEV_TIMING, GREY)),
                        ('house-elevation-still.svg', emit(elevation(), None, GREY)),
-                       ('house-section.svg', emit(section(), None, '#fff', 'A house with the front wall removed, showing each room'))):
+                       ('house-section.svg', emit(section(), None, '#fff', 'A house with the front wall removed, showing each room')),
+                       ('house-section-draw.svg', emit(section(), SEC_TIMING, '#fff', 'A house with the front wall removed, showing each room'))):
         open(os.path.join(dest, name), 'w').write(body)
         print(name, len(body), 'bytes')

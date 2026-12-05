@@ -1,6 +1,7 @@
 // The office sidebar: a glassy panel down the left side of every owner screen.
 // On a computer it is always there and folds down to a narrow strip of icons (the choice is remembered).
 // On a phone it stays out of the way and slides in from the left when "More" is tapped in the bottom bar.
+import { CountUp } from './motion.jsx';
 import React, { useEffect, useRef, useState } from 'react';
 import { sb, link, FILTERS } from './lib.js';
 
@@ -182,7 +183,7 @@ export function Sidebar({ open = false, onClose = () => {} }) {
                 <a key={k} href={`#/?f=${k}`} className={'sbstage' + (on ? ' on' : '')} title={isFolded ? `${label} (${counts ? counts[k] : '…'})` : undefined}>
                   <span className="sbdot" style={{ background: color, boxShadow: `0 0 8px ${color}66` }} />
                   <span className="sblabel">{label}</span>
-                  <span className="sbcount">{counts ? counts[k] : '…'}</span>
+                  <span className="sbcount">{counts ? <CountUp value={counts[k]} onceKey={'stage-' + k} /> : '…'}</span>
                 </a>
               );
             })}
