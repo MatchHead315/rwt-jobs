@@ -102,6 +102,19 @@ export function QuoteForm() {
   const [answers, setAnswers] = useState({});
   const [files, setFiles] = useState([]);
   const [upMsg, setUpMsg] = useState('');
+  const [formKey, setFormKey] = useState(0);
+  const [confirmClear, setConfirmClear] = useState(false);
+  const dirty = JSON.stringify({ ...f, website: '' }) !== JSON.stringify(blankQuote) || files.length > 0 || Object.keys(answers).length > 0;
+  const startOver = () => {
+    try { localStorage.removeItem(QUOTE_DRAFT); } catch { /* ignore */ }
+    setF(blankQuote); setAnswers({}); setFiles([]); setErr(''); setUpMsg(''); setConfirmClear(false);
+    setFormKey((k) => k + 1); // remounts the form so name/address fields drop anything they hold
+    window.scrollTo(0, 0);
+  };
+  const clearBar = dirty && (confirmClear
+    ? <div className="card soft" role="alert"><strong>Clear everything you've entered?</strong> This can't be undone.
+        <div className="btns"><button type="button" className="btn" onClick={startOver}>Yes, start over</button><button type="button" className="btn alt" onClick={() => setConfirmClear(false)}>Keep my info</button></div></div>
+    : <p className="small" style={{ margin: '8px 0' }}><button type="button" className="link" onClick={() => setConfirmClear(true)}>Clear all and start over</button></p>);
   const set = (k) => (v) => setF((x) => ({ ...x, [k]: v }));
   const toggleWork = (w) => setF((x) => ({ ...x, work_types: x.work_types.includes(w) ? x.work_types.filter((y) => y !== w) : [...x.work_types, w] }));
 
@@ -142,7 +155,8 @@ export function QuoteForm() {
     <Shell title="Request a quote">
       <h1>Let's start fixing</h1>
       <p className="muted">Tell us what needs fixing. Free estimate, no obligation, about a minute.</p>
-      <form onSubmit={submit}>
+      {clearBar}
+      <form key={formKey} onSubmit={submit}>
         <input className="hp" tabIndex={-1} autoComplete="off" value={f.website} onChange={(e) => set('website')(e.target.value)} aria-hidden="true" />
         <div className="card">
           <h2>The job</h2>
@@ -186,6 +200,7 @@ export function QuoteForm() {
         </div>
         {err && <div className="err">{err}</div>}
         <button className="btn" disabled={busy} style={{ width: '100%' }}>{busy ? (upMsg || 'Sending…') : 'Get my free quote'}</button>
+        {dirty && !confirmClear && <p className="small" style={{ textAlign: 'center' }}><button type="button" className="link" onClick={() => { setConfirmClear(true); window.scrollTo(0, 0); }}>Clear all and start over</button></p>}
       </form>
     </Shell>
   );
