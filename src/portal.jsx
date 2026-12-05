@@ -77,8 +77,9 @@ function PortalLogin() {
     if (error) setErr(friendly(error.message));
   };
   return (
+    <div className="glassy glassy-login">
     <Frame top>
-      <div className="narrow">
+      <div className="narrow glasscard">
         <h1>{invite ? 'Welcome — set up your realtor account' : 'Homeowner & realtor sign in'}</h1>
         {invite && <div className="ok">You've been invited by Running With Tools. Sign in with Google or create a password using <strong>{invite.email || 'the email we invited'}</strong> and your account is approved right away.</div>}
         <p className="muted">See past work, keep your home's details in one place, set up maintenance, and request new jobs. Realtors can upload inspection reports for a fast repair estimate. Landlords and property managers can keep every rental in one account and give tenants a link to report problems.</p>
@@ -105,6 +106,7 @@ function PortalLogin() {
         <p className="small muted">Subcontractors and tenants don't need an account: use the link we texted you. Lost it? Call or text <a href={telHref(BIZ_PHONE)}>{BIZ_PHONE}</a>.</p>
       </div>
     </Frame>
+    </div>
   );
 }
 

@@ -106,5 +106,10 @@ function App() {
   return <OwnerGate>{page}</OwnerGate>;
 }
 
+// Blueprint house drawings (public/site) behind the glassy screens; the address is worked out here so it is right wherever the app is hosted.
+for (const [name, file] of [['--bp-elev', 'house-elevation-still.svg'], ['--bp-section', 'house-section.svg']]) {
+  document.documentElement.style.setProperty(name, `url("${new URL('site/' + file, document.baseURI).href}")`);
+}
+
 startNav();
 createRoot(document.getElementById('root')).render(<App />);
