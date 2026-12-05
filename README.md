@@ -30,3 +30,9 @@ Web app for Running With Tools Handyman: quote requests, sub pricing, customer e
 npm install
 npm run dev
 ```
+
+## Checks
+```
+npm test
+```
+Builds the app, then opens every screen in Chrome against a pretend backend and a pretend website, so nothing real is read or changed. Covers the Back button and Website link on every screen (`src/nav.jsx`), and where people land after signing in. Needs Python with `pytest` and `playwright`, plus Google Chrome. The checks live in `tools/tests/`.

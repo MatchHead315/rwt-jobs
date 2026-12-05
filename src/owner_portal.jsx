@@ -336,7 +336,6 @@ export function InspectionReview({ id }) {
   const p = insp.properties;
   return (
     <Page>
-      <p className="small"><a href="#/inspections">← Inspections</a></p>
       <div className="spread"><h1>{p.address}{p.town ? ', ' + p.town : ''}</h1><span className="badge">{ST[insp.status]}</span></div>
       <div className="card soft small">
         Client: <strong>{p.customers?.name}</strong>{p.customers?.phone ? ` · ${p.customers.phone}` : ''}{p.customers?.email ? ` · ${p.customers.email}` : ''}<br />

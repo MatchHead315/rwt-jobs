@@ -4,6 +4,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { sb, appBase, fmt$, fmtDate, fmtDateTime, CUSTOMER_STAGE, telHref } from './lib.js';
 import { AddressBlock, NameFields } from './address.jsx';
+import { NavRow } from './nav.jsx';
 
 const BIZ_PHONE = '(314) 941-4573';
 const SITE = 'https://runningwithtoolshandyman.com';
@@ -43,7 +44,8 @@ function PortalBar({ profile }) {
     </div>
   );
 }
-const Frame = ({ profile, children }) => (<><PortalBar profile={profile} /><div className="wrap">{children}</div></>);
+// top: the sign-in, welcome and "waiting for approval" screens, which are top screens whatever address they show on
+const Frame = ({ profile, top, children }) => (<><PortalBar profile={profile} /><NavRow top={top} /><div className="wrap">{children}</div></>);
 
 // ---------- sign in / sign up ----------
 function PortalLogin() {
@@ -75,7 +77,7 @@ function PortalLogin() {
     if (error) setErr(friendly(error.message));
   };
   return (
-    <Frame>
+    <Frame top>
       <div className="narrow">
         <h1>{invite ? 'Welcome — set up your realtor account' : 'Homeowner & realtor sign in'}</h1>
         {invite && <div className="ok">You've been invited by Running With Tools. Sign in with Google or create a password using <strong>{invite.email || 'the email we invited'}</strong> and your account is approved right away.</div>}
@@ -121,7 +123,7 @@ function Onboard({ session, onDone }) {
     } catch (x) { setErr(x.message); }
   };
   return (
-    <Frame>
+    <Frame top>
       <form className="narrow" onSubmit={save}>
         <h1>Welcome</h1>
         <p className="muted">Signed in as {session.user.email}. Tell us a little about you.</p>
@@ -152,9 +154,17 @@ export function Portal({ sub, id }) {
   const [st, setSt] = useState({ loading: true });
   const load = async (session) => {
     if (!session) return setSt({ loading: false });
-    if (window.location.hash.includes('access_token')) window.history.replaceState(null, '', window.location.pathname + '#/portal');
+    if (window.location.hash.includes('access_token')) window.history.replaceState(window.history.state, '', window.location.pathname + '#/portal');
     // The owner signs in through the same website button: send them to the office dashboard
-    try { const { data: admin } = await sb.rpc('is_admin'); if (admin && !sub) { window.location.hash = '#/'; return; } } catch { /* not the owner */ }
+    try {
+      const { data: admin } = await sb.rpc('is_admin');
+      if (admin && !sub) {
+        // In place, so Back from the dashboard doesn't land on this address and get sent forward again.
+        window.history.replaceState(window.history.state, '', window.location.pathname + '#/');
+        window.dispatchEvent(new HashChangeEvent('hashchange'));
+        return;
+      }
+    } catch { /* not the owner */ }
     try { const ov = await rpc('portal_overview'); setSt({ loading: false, session, ov }); }
     catch (e) { setSt({ loading: false, session, err: e.message }); }
   };
@@ -167,15 +177,15 @@ export function Portal({ sub, id }) {
   const reload = () => load(st.session);
   if (st.loading) return <div className="wrap">Loading…</div>;
   if (!st.session) return <PortalLogin />;
-  if (st.err) return <Frame><div className="err">{st.err}</div></Frame>;
+  if (st.err) return <Frame top><div className="err">{st.err}</div></Frame>;
   const profile = st.ov?.profile;
   if (!profile) return <Onboard session={st.session} onDone={reload} />;
   if (profile.status === 'pending') return (
-    <Frame profile={profile}><div className="narrow"><h1>Thanks, {profile.full_name || 'there'}</h1>
+    <Frame profile={profile} top><div className="narrow"><h1>Thanks, {profile.full_name || 'there'}</h1>
       <div className="card soft">Your realtor account is waiting for approval from our office. We'll let you know as soon as it's ready — usually within one business day. Questions? Call <a href={telHref(BIZ_PHONE)}>{BIZ_PHONE}</a>.</div>
       <button className="btn alt sm" onClick={reload}>Check again</button></div></Frame>);
   if (profile.status === 'rejected') return (
-    <Frame profile={profile}><div className="narrow"><div className="card soft">This account isn't active. Please call <a href={telHref(BIZ_PHONE)}>{BIZ_PHONE}</a> if you think that's a mistake.</div></div></Frame>);
+    <Frame profile={profile} top><div className="narrow"><div className="card soft">This account isn't active. Please call <a href={telHref(BIZ_PHONE)}>{BIZ_PHONE}</a> if you think that's a mistake.</div></div></Frame>);
 
   let page;
   if (sub === 'home' && id) page = <HomePage pid={id} profile={profile} onChange={reload} />;
@@ -359,7 +369,6 @@ function HomePage({ pid, profile }) {
   const tabs = realtor ? [['inspect', 'Inspection → estimate'], ...TABS] : landlord ? [...TABS.slice(0, 1), ['tenant', 'Tenant link'], ...TABS.slice(1)] : TABS;
   return (
     <>
-      <p className="small"><a href="#/portal">← Back</a></p>
       <h1>{p.nickname ? `${p.nickname} · ` : ''}{p.address}{p.town ? ', ' + p.town : ''}</h1>
       {realtor && d.client && <p className="small">Client: <strong>{d.client.name}</strong>{p.client_side ? ` (${p.client_side})` : ''}{d.client.phone ? ` · ${d.client.phone}` : ''}{d.client.email ? ` · ${d.client.email}` : ''}</p>}
       <div className="tabs">{tabs.map(([k, l]) => <button key={k} className={'btn sm' + (tab === k ? '' : ' alt')} onClick={() => setTab(k)}>{l}</button>)}</div>

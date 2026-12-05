@@ -6,6 +6,13 @@ import { QuoteForm, SubPage, EstimatePage, InvoicePage, WorkOrderPage, TenantPag
 import { Login, Dashboard, RequestDetail, Subs, Settings, NewRequest } from './owner.jsx';
 import { Portal } from './portal.jsx';
 import { People, Inspections, InspectionReview } from './owner_portal.jsx';
+import { startNav, NavRow } from './nav.jsx';
+
+// The screen someone was heading for when a Google or emailed-link sign-in brought them back.
+// A moment after they arrive, the sign-in library wipes its tokens out of the address. An empty
+// address normally means the office dashboard, which would drop a homeowner on the wrong screen
+// and lose the job link an owner had opened, so the screen they wanted is remembered here.
+let signInTarget = null;
 
 function useHash() {
   const get = () => {
@@ -13,13 +20,21 @@ function useHash() {
     if (h.includes('access_token') || h.includes('error_description')) {
       let r = '/';
       try { r = localStorage.getItem('rwt_return') === '/portal' ? '/portal' : (localStorage.getItem('rwt_owner_return') || '/'); } catch { /* ignore */ }
+      signInTarget = r;
       return r;
     }
     return h.startsWith('/') ? h : '/';
   };
   const [h, setH] = useState(get());
   useEffect(() => {
-    const on = () => setH(get());
+    const on = () => {
+      // The tokens were just cleared: put the address of the screen they wanted in their place (same step of the history).
+      if (signInTarget && window.location.hash.replace(/^#/, '') === '') {
+        window.history.replaceState(window.history.state, '', window.location.pathname + '#' + signInTarget);
+        signInTarget = null;
+      }
+      setH(get());
+    };
     window.addEventListener('hashchange', on);
     return () => window.removeEventListener('hashchange', on);
   }, []);
@@ -41,7 +56,7 @@ function OwnerGate({ children }) {
       let back = '/';
       try { back = localStorage.getItem('rwt_owner_return') || '/'; localStorage.removeItem('rwt_owner_return'); } catch { /* ignore */ }
       if (window.location.hash.includes('access_token')) {
-        window.history.replaceState(null, '', window.location.pathname + '#' + back);
+        window.history.replaceState(window.history.state, '', window.location.pathname + '#' + back);
         window.dispatchEvent(new HashChangeEvent('hashchange'));
       }
       const { data } = await sb.rpc('is_admin');
@@ -53,10 +68,11 @@ function OwnerGate({ children }) {
   }, []);
   if (state.loading) return <div className="wrap">Loading…</div>;
   if (!state.session) return <Login />;
-  if (!state.admin) return (
+  if (!state.admin) return (<>
+    <NavRow top />
     <div className="wrap narrow"><div className="card soft">This is the office area. Looking for your home or realtor portal?</div>
       <div className="btns"><a className="btn" href="#/portal">Go to my portal</a><button className="btn alt" onClick={() => sb.auth.signOut()}>Sign out</button></div></div>
-  );
+  </>);
   return children;
 }
 
@@ -90,4 +106,5 @@ function App() {
   return <OwnerGate>{page}</OwnerGate>;
 }
 
+startNav();
 createRoot(document.getElementById('root')).render(<App />);

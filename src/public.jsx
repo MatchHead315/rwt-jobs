@@ -4,6 +4,7 @@ import { sb, portal, fmt$, fmtDate, fmtDateTime, telHref, mapHref, round2, CUSTO
 import { AddressBlock, NameFields, joinAddress, splitAddress } from './address.jsx';
 import { questionsFor, QuestionBlock, AnswerList } from './questions.jsx';
 import { PinPicker, SpotMap, navUrl } from './map.jsx';
+import { NavRow } from './nav.jsx';
 
 const BIZ = 'Running With Tools Handyman';
 const BIZ_PHONE = '(314) 941-4573';
@@ -36,7 +37,7 @@ function PreviewBanner() {
     <button className="link" onClick={() => { endPreview(); window.close(); }}>Close preview</button></div>);
 }
 function Shell({ title, children, narrow = true }) {
-  return (<><PreviewBanner /><PublicBar title={title} /><div className={'wrap' + (narrow ? ' narrow' : '')}>{children}</div></>);
+  return (<><PreviewBanner /><PublicBar title={title} /><NavRow /><div className={'wrap' + (narrow ? ' narrow' : '')}>{children}</div></>);
 }
 
 // ---------- photos / videos attached to a request (via the tracker link) ----------

@@ -7,6 +7,7 @@ import { suggestParts, partsSearchUrl } from './parts.js';
 import { questionsFor, QuestionBlock, AnswerList } from './questions.jsx';
 import { MediaGrid } from './public.jsx';
 import { SpotMap, navUrl, crowMiles } from './map.jsx';
+import { NavRow } from './nav.jsx';
 
 // ---------------- shared bits ----------------
 const SITE_URL = 'https://runningwithtoolshandyman.com/';
@@ -47,7 +48,7 @@ function TabBar() {
     </nav>
   </>);
 }
-export const Page = ({ children }) => (<><OwnerBar /><div className="wrap owner">{children}</div><TabBar /></>);
+export const Page = ({ children }) => (<><OwnerBar /><NavRow /><div className="wrap owner">{children}</div><TabBar /></>);
 
 export async function q(promise) {
   const { data, error } = await promise;
@@ -99,6 +100,7 @@ export function Login() {
   return (
     <>
       <div className="bar"><a className="brand brandlink" href={SITE_URL} title="Back to runningwithtoolshandyman.com"><img src={LOGO_URL} alt="" className="brandlogo" /><span>Running With Tools<small>Office sign in</small></span></a></div>
+      <NavRow top />
       <div className="wrap narrow">
         <h1>Sign in</h1>
         <button className="btn" style={{ width: '100%', marginBottom: 18 }} onClick={async () => {
@@ -414,7 +416,6 @@ export function RequestDetail({ id }) {
 
   return (
     <Page>
-      <a href="#/" className="small noprint">← All jobs</a>
       <div className="spread" style={{ marginTop: 6 }}>
         <h1>#{req.number} · {c.name}{req.source === 'tenant report' ? <span className="badge" style={{ marginLeft: 8, verticalAlign: 'middle' }}>Tenant report</span> : null}</h1>
         <select value={req.status} onChange={(e) => setStatus(e.target.value)} style={{ width: 'auto' }}>
