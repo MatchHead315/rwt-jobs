@@ -107,7 +107,9 @@ function App() {
 }
 
 // Blueprint house drawings (public/site) behind the glassy screens; the address is worked out here so it is right wherever the app is hosted.
-for (const [name, file] of [['--bp-elev', 'house-elevation-still.svg'], ['--bp-section', 'house-section.svg']]) {
+// They draw themselves in once, unless the person has "reduce motion" turned on.
+const stillDrawings = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+for (const [name, file] of [['--bp-elev', stillDrawings ? 'house-elevation-still.svg' : 'house-elevation.svg'], ['--bp-section', stillDrawings ? 'house-section.svg' : 'house-section-draw.svg']]) {
   document.documentElement.style.setProperty(name, `url("${new URL('site/' + file, document.baseURI).href}")`);
 }
 

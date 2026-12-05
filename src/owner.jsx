@@ -1,3 +1,4 @@
+import { CountUp } from './motion.jsx';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   sb, link, appBase, fmt$, fmtDate, fmtDateTime, telHref, smsHref, mailHref, mapHref, round2, lineTotal, totalsFor, STATUS_LABEL, CUSTOMER_STAGE, fmtVisit, FILTERS,
@@ -210,10 +211,10 @@ export function Dashboard() {
       {err && <div className="err">{err}</div>}
       {!rows ? <p>Loading…</p> : (<>
         <div className="tiles">
-          <a className="tile dark" href="#/" onClick={(e) => { e.preventDefault(); document.getElementById('do')?.scrollIntoView({ behavior: 'smooth' }); }}><span className="tnum">{board.doNow.length}</span><span className="tcap">Do now</span></a>
-          <a className="tile" href="#/" onClick={(e) => { e.preventDefault(); document.getElementById('waiting')?.scrollIntoView({ behavior: 'smooth' }); }}><span className="tnum">{board.waiting.length}</span><span className="tcap">Waiting on others</span></a>
-          <a className="tile" href="#/" onClick={(e) => { e.preventDefault(); document.getElementById('coming')?.scrollIntoView({ behavior: 'smooth' }); }}><span className="tnum">{board.coming.length}</span><span className="tcap">Next 7 days</span></a>
-          <a className="tile" href="#/" onClick={(e) => { e.preventDefault(); document.getElementById('waiting')?.scrollIntoView({ behavior: 'smooth' }); }}><span className="tnum">{fmt$(board.owed).replace('.00', '')}</span><span className="tcap">Money owed</span></a>
+          <a className="tile dark" href="#/" onClick={(e) => { e.preventDefault(); document.getElementById('do')?.scrollIntoView({ behavior: 'smooth' }); }}><span className="tnum"><CountUp value={board.doNow.length} /></span><span className="tcap">Do now</span></a>
+          <a className="tile" href="#/" onClick={(e) => { e.preventDefault(); document.getElementById('waiting')?.scrollIntoView({ behavior: 'smooth' }); }}><span className="tnum"><CountUp value={board.waiting.length} /></span><span className="tcap">Waiting on others</span></a>
+          <a className="tile" href="#/" onClick={(e) => { e.preventDefault(); document.getElementById('coming')?.scrollIntoView({ behavior: 'smooth' }); }}><span className="tnum"><CountUp value={board.coming.length} /></span><span className="tcap">Next 7 days</span></a>
+          <a className="tile" href="#/" onClick={(e) => { e.preventDefault(); document.getElementById('waiting')?.scrollIntoView({ behavior: 'smooth' }); }}><span className="tnum"><CountUp value={Math.round(board.owed)} format={(n) => fmt$(n).replace('.00', '')} /></span><span className="tcap">Money owed</span></a>
         </div>
         <ReviewQueue />
         <h2 id="do" className="bighead">Do now</h2>
